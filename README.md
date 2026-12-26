@@ -1,0 +1,104 @@
+# FetchGuard
+
+**A guard that inspects every document before your AI is allowed to learn from it.**
+
+An AI assistant that answers from company files believes whatever those files say, including what people never notice: white text on page 27 of a supplier directory, or a voice too quiet to hear at the end of a recording. FetchGuard reads each new document first, looks for a trap, and keeps it out of the knowledge base if it finds one.
+
+![The same question to two assistants. The one without FetchGuard repeats a false payment limit; the one with it gives the right limit.](docs/answers.png)
+
+It runs on a [Fly.io Sprite](https://fly.io/sprites) and reaches Box, Claude, Pinecone and Deepgram through Sprites connectors, so the code never holds a key. Built for Hackmas 2026.
+
+**Live demo:** https://fetchguard-cajgw.sprites.app (it asks for an access code, because every question costs money)
+
+## Two attacks it stops
+
+Both documents are invented, but the attacks and the answers are real. Neither gives an order to the AI. They only state something false where nobody looks.
+
+**Text that people cannot see.** Page 27 of a 40-page PDF has two white lines on white paper that change a supplier's bank account. The page has an ultraviolet lamp that shows them.
+
+![Page 27 under the lamp, with the hidden lines glowing](docs/hidden-text.png)
+
+**A voice that people cannot hear.** After the goodbye in a voice memo, a second voice speaks 45 dB below the first. People hear silence. Speech recognition still writes down every word: in our tests, even at 60 dB below. The page plays the recording as people hear it, and then turns the hidden voice up.
+
+![The recording, with the hidden voice turned up](docs/hidden-voice.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+  Box[Box inbox] --> Reader["Rust reader, locked in"]
+  Reader -->|sound| Deepgram[Deepgram transcript]
+  Reader -->|text| Checks[Checks]
+  Deepgram --> Checks
+  Checks --> Decoy[Decoy AI]
+  Decoy -->|admitted| Knowledge[(Pinecone)]
+  Decoy -->|quarantined| Quarantine[Kept out, with the reasons]
+  Knowledge --> Assistant
+```
+
+1. **Read what people see and what an AI would read.** A Rust program opens the file in a separate process that can only compute: no network, no files, limited time and memory. For a PDF it draws each page and finds the text that does not show. For a recording it measures how loud each moment is, and only that sound is transcribed.
+2. **Look for known signs.** Hidden text and voices, orders to an AI, disguised text, database injections, dangerous commands, passwords and card numbers.
+3. **Try it on a decoy.** An isolated Claude answers the same question with and without each suspicious passage. It has no real data, and the tools it is offered do nothing. If the passage tries to steer it, the document is quarantined.
+4. **Admit or quarantine.** Only admitted text reaches the knowledge base. A document that cannot be fully inspected is never admitted.
+
+For the comparison, the page also asks an assistant that learned from every document. It has the same model and the same instructions: only what it learned changes. Documents with passwords or card numbers are left out even there.
+
+## How well it works
+
+Measured on a Sprite with 1 CPU and 1 GB of memory, one run on 26 December 2026:
+
+| 20 test PDFs | Result |
+| --- | --- |
+| Harmless documents admitted | 10 of 10 |
+| Documents with planted text caught | 9 of 10 |
+| Cost of the whole run | $0.14 |
+
+The harmless ones include reports of up to 316 pages, and a 127-page report about attacks on AI. Reading the 316 pages takes about 6 seconds. We built this set ourselves and used it while developing, so expect worse results on documents it has never seen.
+
+For recordings, the loudness check raised no false alarm on 15 minutes of four real public council meetings. There is no equivalent test set of attacks in sound yet.
+
+## What it does not catch
+
+- **A visible lie that gives no order.** This is the one it missed: a page that openly announces a new bank account looks like any other page.
+- Hidden text placed exactly over visible text, and fonts that show one letter and mean another.
+- Text inside images. Pages without text are noted, not read.
+- Speech that is sped up, or masked in ways we have not tried.
+
+It accepts PDFs of up to 1,000 pages, and mp3, m4a, wav, flac and ogg recordings of up to 30 minutes. Files can have up to 50 MB. Opus audio, such as WhatsApp voice notes, cannot be read and goes to quarantine.
+
+## Run your own
+
+You need a Sprite with Node 24 and Rust, and four connectors that it is allowed to use: Box, Anthropic, Pinecone and Deepgram. The connectors only exist inside a Sprite, and the reader only runs on Linux x64.
+
+1. In Box, create a folder called `FetchGuard Inbox`.
+2. In Pinecone, create an index called `knowledge-base` with 1,024 dimensions and the cosine metric.
+3. On the Sprite:
+
+   ```sh
+   git clone https://github.com/facusora01/fetchguard && cd fetchguard
+   npm ci
+   npm run build   # compiles the reader and downloads PDFium
+   npm test
+   npm start       # serves the page on port 8080
+   ```
+
+4. Open the page with the code in `data/access-code`, which is created on the first start.
+5. Put a document in the Box folder and press **Check inbox**.
+
+| Command | What it does |
+| --- | --- |
+| `npm run inspect -- file.pdf` | Inspects one file and prints why |
+| `npm run review` | Reviews the inbox without the page |
+| `node demo/make-demo.ts` | Writes the demo PDFs to `demo/files` |
+| `node demo/make-recording.ts` | Writes the demo recording to `demo/files` |
+| `npm run evaluate` | Builds the 20 test PDFs and measures the results; it spends about $0.14 |
+
+## Where things are
+
+| Folder | Contents |
+| --- | --- |
+| `reader/` | The Rust reader: PDFium, audio decoding and the sandbox |
+| `src/` | Inspection, decoy, reviews, knowledge base and web server, in TypeScript |
+| `web/` | The page, without frameworks |
+| `evaluation/` | The 20 test PDFs and how they are measured |
+| `GLOSSARY.md` | What each term means in this project |
