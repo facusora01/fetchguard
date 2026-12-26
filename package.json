@@ -10,7 +10,8 @@
   "scripts": {
     "test": "node --test",
     "typecheck": "tsc",
-    "inspect": "node src/inspect.ts"
+    "inspect": "node src/inspect.ts",
+    "review": "node src/review.ts"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",

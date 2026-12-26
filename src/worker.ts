@@ -15,8 +15,8 @@ export async function examine(bytes: Uint8Array): Promise<Examination> {
   }
 }
 
-export const uninspectable = (evidence: string): Examination => ({
-  findings: [{ kind: 'uninspectable', blocking: true, evidence: evidence.slice(0, 200), why: 'It could not be examined, so it is not trusted' }],
+export const uninspectable = (evidence: string, kind = 'uninspectable'): Examination => ({
+  findings: [{ kind, blocking: true, evidence: evidence.slice(0, 200), why: 'It could not be examined, so it is not trusted' }],
 });
 
 if (import.meta.main) process.stdout.write(JSON.stringify(await examine(await buffer(process.stdin))));

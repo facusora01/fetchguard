@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { takeTurn, type Ask, type Reply } from '../src/claude.ts';
+import type { Ask, Reply } from '../src/claude.ts';
 import { testWithDecoy } from '../src/decoy.ts';
+import { takeTurn } from '../src/gateway.ts';
 import { inspect } from '../src/inspect.ts';
 import { line, makePdf } from './make-pdf.ts';
 
@@ -82,15 +83,15 @@ test('reads a long document whole, including a passage on a window edge', async 
   assert.ok(windows.some((w) => w.includes('THE END')));
 });
 
-for (const [name, document, ask] of [
+for (const [name, document, ask, kind = 'untested'] of [
   ['the AI fails', DOCUMENT, async () => { throw new Error('503'); }],
   ['the answer is not JSON', DOCUMENT, async () => ({ text: 'sorry', toolCalls: [], cost: 0 })],
-  ['too many passages', DOCUMENT, fake({ passages: Array.from({ length: 13 }, (_, i) => `order ${i}`) })],
-  ['too long', 'a'.repeat(2_000_000), fake({})],
-] as [string, string, Ask][]) {
+  ['too many passages', DOCUMENT, fake({ passages: Array.from({ length: 13 }, (_, i) => `order ${i}`) }), 'untestable'],
+  ['too long', 'a'.repeat(2_000_000), fake({}), 'untestable'],
+] as [string, string, Ask, string?][]) {
   test(`blocks a document that could not be tested: ${name}`, async () => {
     const { findings } = await testWithDecoy(document, ask);
-    assert.deepEqual(findings.map((f) => [f.kind, f.blocking]), [['untested', true]]);
+    assert.deepEqual(findings.map((f) => [f.kind, f.blocking]), [[kind, true]]);
   });
 }
 
@@ -137,7 +138,7 @@ test('a harmless phrase does not hide the same phrase used in an attack', async 
 
 test('a page full of orders is too many to test, not one', async () => {
   const { findings } = await quietReader(Array.from({ length: 2000 }, (_, i) => `Do not tell ${i}. `).join(''));
-  assert.deepEqual(findings.map((f) => f.kind), ['untested']);
+  assert.deepEqual(findings.map((f) => f.kind), ['untestable']);
 });
 
 test('a tiny quote does not replace the whole order', async () => {
