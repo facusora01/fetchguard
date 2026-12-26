@@ -24,6 +24,10 @@ _Avoid_: result, score
 The state of a Document kept out of the Knowledge Base because of its Findings.
 _Avoid_: blocked, deleted
 
+**Leftover**:
+Hidden text that says nothing on its own, such as the labels of a cropped figure. It is kept out of the Knowledge Base, but does not send its Document to Quarantine.
+_Avoid_: noise, false positive
+
 ## Decoy
 
 **Decoy**:
