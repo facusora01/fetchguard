@@ -9,7 +9,7 @@ import { forget, search, store, versionOf } from './knowledge.ts';
 /** What was decided about one version of a Document. */
 export type Review = Omit<Inspection, 'text'> & { name: string; sha1: string; at: string; tries: number };
 export type Reviews = Record<string, Review>; // by Box file id
-type Progress = (name: string, outcome: Review | Error | 'unchanged' | 'removed') => void;
+export type Progress = (name: string, outcome: Review | Error | 'inspecting' | 'unchanged' | 'removed') => void;
 
 const REVIEWS = fileURLToPath(new URL('../data/reviews.json', import.meta.url));
 const services = { listInbox, download, inspect, store, forget };
@@ -33,9 +33,9 @@ const MAX_TRIES = 3;
 /** Whether trying the same version again would be pointless. */
 function settled({ findings, tries }: Review): boolean {
   const has = (kind: string) => findings.some((f) => f.kind === kind);
-  // Reading it may have failed because the machine was busy, but a hostile file can fail every time.
-  if (has('interrupted')) return tries >= MAX_TRIES;
-  return !has('unfinished') && !has('untested');
+  if (has('unfinished')) return false;
+  // It may have failed because a service was busy, but a hostile file can fail every time, and each try is paid for.
+  return !(has('interrupted') || has('untested')) || tries >= MAX_TRIES;
 }
 
 /** Saved before touching the Knowledge Base: if anything fails halfway, the Document is not trusted and is tried again. */
@@ -81,6 +81,7 @@ export async function reviewInbox(progress: Progress = () => {}, { path = REVIEW
         progress(file.name, 'unchanged');
         continue;
       }
+      progress(file.name, 'inspecting');
       const { review, text } = await examine(file, previous, use);
       reviews[file.id] = unfinished(review);
       await save(path, reviews);

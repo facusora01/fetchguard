@@ -13,6 +13,7 @@
     "typecheck": "tsc",
     "inspect": "node src/inspect.ts",
     "review": "node src/review.ts",
+    "start": "node src/server.ts",
     "evaluate": "node evaluation/make-set.ts && node evaluation/run.ts"
   },
   "devDependencies": {

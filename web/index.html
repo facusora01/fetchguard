@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FetchGuard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23201547'/%3E%3Cpath d='M4 5h8M4 8h5M4 11h7' stroke='%23d6ff57' stroke-width='1.6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <h1>FetchGuard</h1>
+  <p>Checks every document before your AI learns from it.</p>
+</header>
+
+<main>
+  <form id="login" hidden>
+    <label for="code">Access code</label>
+    <div class="field">
+      <input id="code" name="code" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+      <button>Open</button>
+    </div>
+    <p id="login-error" role="alert"></p>
+  </form>
+
+  <section id="desk" hidden>
+    <div class="bar">
+      <p id="status" role="status"></p>
+      <button id="review" type="button">Check inbox</button>
+    </div>
+    <div role="alert"><ul id="problems"></ul></div>
+    <ul id="documents"></ul>
+  </section>
+  <noscript>This page needs JavaScript.</noscript>
+</main>
+</body>
+</html>
