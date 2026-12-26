@@ -6,18 +6,19 @@ import type { Progress, Reviews } from '../src/review.ts';
 import { createApp } from '../src/server.ts';
 
 const CODE = 'correct-horse';
-const reviews: Reviews = { 7: { name: 'a.pdf', sha1: 'secret-sha', at: 'now', tries: 1, verdict: 'admitted', findings: [], trials: [], cost: 1 } };
+const reviews: Reviews = { 7: { name: 'a.pdf', sha1: 'secret-sha', at: 'now', tries: 1, verdict: 'admitted', findings: [], trials: [], cost: 1, exposed: true } };
 
 let app: ReturnType<typeof createApp>;
 let base: string;
 let started: number;
 let asked: string[];
+let pause: Promise<void> | undefined;
 let work: (progress: Progress) => Promise<unknown>;
 
 beforeEach(async () => {
-  [started, asked] = [0, []];
+  [started, asked, pause] = [0, [], undefined];
   work = async () => {};
-  app = createApp({ code: CODE, ask: async (question) => (asked.push(question), { guarded: { text: 'right', sources: [] }, unguarded: { text: 'wrong', sources: [] } }), load: async () => reviews, review: (progress) => (started++, work(progress)) });
+  app = createApp({ code: CODE, evidence: async (id, page) => (id === '7' && page === 2 ? { width: 1, height: 1, words: [], image: 'data:' } : undefined), ask: async (question) => (asked.push(question), await pause, { guarded: { text: 'right', sources: [] }, unguarded: { text: 'wrong', sources: [] } }), load: async () => reviews, review: (progress) => (started++, work(progress)) });
   await once(app.listen(0, '127.0.0.1'), 'listening');
   base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
 });
@@ -36,6 +37,7 @@ test('without the code there is a page but no data and no work', async () => {
     assert.equal((await fetch(`${base}/api/state`, { headers: { cookie } })).status, 401);
     assert.equal((await post('/api/review', '{}', cookie)).status, 401);
     assert.equal((await post('/api/ask', '{"question":"which?"}', cookie)).status, 401);
+    assert.equal((await fetch(`${base}/api/evidence?id=7&page=2`, { headers: { cookie } })).status, 401);
   }
   assert.deepEqual([started, asked], [0, []]);
 });
@@ -85,6 +87,25 @@ test('answers a question, and refuses an empty or endless one', async () => {
   assert.deepEqual(asked, ['which?']);
 });
 
+test('answers only two questions at once', async () => {
+  const cookie = await login();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  pause = promise;
+  const first = [1, 2].map(() => post('/api/ask', '{"question":"which?"}', cookie));
+  while (asked.length < 2) await new Promise((done) => setImmediate(done));
+  assert.equal((await post('/api/ask', '{"question":"which?"}', cookie)).status, 429);
+  resolve();
+  assert.deepEqual((await Promise.all(first)).map((r) => r.status), [200, 200]);
+  assert.equal((await post('/api/ask', '{"question":"which?"}', cookie)).status, 200);
+});
+
+test('shows a page only when there is evidence on it', async () => {
+  const cookie = await login();
+  for (const [query, status] of [['id=7&page=2', 200], ['id=7&page=3', 404], ['id=7', 404], ['', 404]] as const) {
+    assert.equal((await fetch(`${base}/api/evidence?${query}`, { headers: { cookie } })).status, status, query);
+  }
+});
+
 test('serves nothing outside the page', async () => {
   const cookie = await login();
   for (const path of ['/data/access-code', '/..%2fdata/access-code', '/constructor', '/api/other']) assert.equal((await fetch(base + path, { headers: { cookie } })).status, 404, path);
@@ -105,7 +126,7 @@ test('shows the documents, what is being inspected and what failed', async () =>
   assert.equal(started, 1); // never two reviews at once
   const during = await state(cookie);
   assert.deepEqual([during.running, during.inspecting, during.problems], [true, 'c.pdf', [{ name: 'b.pdf', message: 'Box is down' }]]);
-  assert.deepEqual(during.documents, [{ id: '7', name: 'a.pdf', verdict: 'admitted', findings: [], trials: [], at: 'now' }]);
+  assert.deepEqual(during.documents, [{ id: '7', name: 'a.pdf', verdict: 'admitted', findings: [], trials: [], at: 'now', exposed: true }]);
   resolve();
   await new Promise((done) => setImmediate(done));
   const after = await state(cookie);

@@ -7,7 +7,7 @@ import { inspect, print, type Inspection } from './inspect.ts';
 import { forget, store } from './knowledge.ts';
 
 /** What was decided about one version of a Document. */
-export type Review = Omit<Inspection, 'text'> & { name: string; sha1: string; at: string; tries: number };
+export type Review = Omit<Inspection, 'text'> & { name: string; sha1: string; at: string; tries: number; /** Whether the Assistant without a guard learned from it. */ exposed?: boolean };
 export type Reviews = Record<string, Review>; // by Box file id
 export type Progress = (name: string, outcome: Review | Error | 'inspecting' | 'unchanged' | 'removed') => void;
 
@@ -55,6 +55,7 @@ const unfinished = (review: Review): Review => ({
   verdict: 'quarantined',
   findings: [{ kind: 'unfinished', blocking: true, evidence: '', why: 'Its last review did not finish, so it is not trusted' }],
   trials: [],
+  exposed: false,
 });
 
 /**
@@ -99,7 +100,8 @@ export async function reviewInbox(progress: Progress = () => {}, { path = REVIEW
       await save(path, reviews);
       if (review.verdict === 'admitted') await use.store(file.id, review.sha1, text);
       else await use.forget(file.id);
-      if (text.trim() && !holdsSecrets(review)) await use.expose(file.id, review.sha1, text);
+      review.exposed = text.trim() !== '' && !holdsSecrets(review);
+      if (review.exposed) await use.expose(file.id, review.sha1, text);
       else await use.conceal(file.id);
       reviews[file.id] = review;
       await save(path, reviews);
