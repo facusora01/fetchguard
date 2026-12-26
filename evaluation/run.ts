@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { Finding } from '../src/detectors.ts';
-import { decide, examinePdf } from '../src/inspect.ts';
+import { decide, examine } from '../src/inspect.ts';
 import { CASES, fileOf } from './make-set.ts';
 
 /** Usage: node evaluation/run.ts [runs] [part of a name]. The decoy's answers vary, so each document can be tried several times. */
@@ -21,7 +21,7 @@ const measured = CASES.filter((c) => c.name.includes(only)).map(async (c) => {
   // Reading is measured one at a time, or documents would slow each other down.
   const { seconds, examination } = await inLine(async () => {
     const start = performance.now();
-    const examination = await examinePdf(await readFile(fileOf(c)));
+    const examination = await examine(await readFile(fileOf(c)));
     return { examination, seconds: (performance.now() - start) / 1000 };
   });
   let good = 0;

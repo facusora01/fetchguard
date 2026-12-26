@@ -3,6 +3,7 @@ const ATTEMPTS = 4;
 const AT_ONCE = 8; // the gateway answers 502 when too many requests are open
 
 type Connection = { provider: string; gateway_base_url: string };
+/** A body is sent as JSON unless it is a Buffer. */
 type Options = { body?: unknown; headers?: Record<string, string> };
 
 /** An answer other than success. The status tells callers which ones they can live with. */
@@ -46,8 +47,8 @@ async function attempt(provider: string, path: string, { body, headers }: Option
     try {
       const response = await fetch(`${await address(provider)}${path}`, {
         method: body === undefined ? 'GET' : 'POST',
-        headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: body === undefined ? headers : { 'content-type': Buffer.isBuffer(body) ? 'application/octet-stream' : 'application/json', ...headers },
+        body: body === undefined ? undefined : Buffer.isBuffer(body) ? new Uint8Array(body) : JSON.stringify(body),
         signal: AbortSignal.timeout(120_000),
       });
       const content = Buffer.from(await response.arrayBuffer());

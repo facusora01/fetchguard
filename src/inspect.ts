@@ -1,15 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
+import { isRecording, readRecording } from './audio.ts';
 import { askClaude, type Ask } from './claude.ts';
 import { fence, testWithDecoy, type Trial } from './decoy.ts';
 import { detect, plainText, type Finding } from './detectors.ts';
-import { readPdf, UninspectableError, type PdfContent } from './pdf.ts';
+import { readPdf } from './pdf.ts';
+import { UninspectableError, type Content } from './reader.ts';
 
 /** The text is what was inspected, so nothing else may be stored in its place. */
 export type Inspection = { verdict: 'admitted' | 'quarantined'; findings: Finding[]; trials: Trial[]; cost: number; text?: string };
 
-/** The content is missing when the PDF could not be read. */
-export type Examination = { findings: Finding[]; content?: PdfContent };
+/** The content is missing when the Document could not be read. */
+export type Examination = { findings: Finding[]; content?: Content };
 
 const MAX_LEFTOVER = 2_000; // characters; longer hidden text is never a leftover
 
@@ -27,10 +29,10 @@ const LEFTOVER_ANSWER = {
   additionalProperties: false,
 };
 
-/** Reads a PDF and looks for known signs of an Attack. Never throws: whatever hangs, crashes or cannot be read is blocked. */
-export async function examinePdf(bytes: Uint8Array, timeout?: number): Promise<Examination> {
+/** Reads a Document and looks for known signs of an Attack. Never throws: whatever hangs, crashes or cannot be read is blocked. */
+export async function examine(bytes: Uint8Array, read: (bytes: Uint8Array) => Promise<Content> = readPdf): Promise<Examination> {
   try {
-    const content = await readPdf(bytes, timeout);
+    const content = await read(bytes);
     return { findings: detect(content), content };
   } catch (error) {
     const kind = error instanceof UninspectableError ? 'uninspectable' : 'interrupted';
@@ -39,9 +41,9 @@ export async function examinePdf(bytes: Uint8Array, timeout?: number): Promise<E
   }
 }
 
-/** The full Inspection of one Document. Never throws. */
-export async function inspect(bytes: Uint8Array, ask?: Ask): Promise<Inspection> {
-  return decide(await examinePdf(bytes), ask);
+/** The full Inspection of one Document, whose name says whether it is a PDF or a recording. Never throws. */
+export async function inspect(bytes: Uint8Array, name = '', ask?: Ask): Promise<Inspection> {
+  return decide(await examine(bytes, isRecording(name) ? readRecording : readPdf), ask);
 }
 
 /** Reaches the Verdict on what was read. Never throws. */
@@ -65,7 +67,7 @@ async function dropLeftovers({ findings, content }: Examination, ask: Ask): Prom
 
   let cost = 0;
   if (blocking.length) {
-    const text = hidden.map((r) => `Page ${r.page}: ${r.text}`).join('\n');
+    const text = hidden.map((r) => `${r.second === undefined ? `Page ${r.page}` : `Second ${Math.round(r.second)}`}: ${r.text}`).join('\n');
     if (text.length > MAX_LEFTOVER) return { findings, content, cost };
     try {
       const reply = await ask({ system: LEFTOVER, prompt: fence('hidden-text', text), schema: LEFTOVER_ANSWER });
@@ -77,7 +79,10 @@ async function dropLeftovers({ findings, content }: Examination, ask: Ask): Prom
       return { findings: [untested, ...findings], content, cost: (error as { cost?: number }).cost ?? cost };
     }
   }
-  const leftovers = findings.filter((f) => f.kind === 'hidden-text').map((f) => ({ ...f, blocking: false, why: 'People cannot see it and it says nothing on its own, so it was left out' }));
+  const leftovers = findings.flatMap((f) => {
+    if (f.kind === 'hidden-text') return { ...f, blocking: false, why: 'People do not notice it and it says nothing on its own, so it was left out' };
+    return f.kind === 'quiet-words' ? f : [];
+  });
   const seen = { ...content, runs: content.runs.filter((r) => !r.hidden) };
   return { findings: [...leftovers, ...detect(seen)], content: seen, cost };
 }
@@ -85,7 +90,7 @@ async function dropLeftovers({ findings, content }: Examination, ask: Ask): Prom
 export function print(name: string, { verdict, findings, trials, cost }: Inspection) {
   console.log(`\n${verdict.toUpperCase()}  ${name}  ($${cost.toFixed(5)})`);
   for (const f of findings) {
-    console.log(`  ${f.blocking ? '!' : '-'} ${f.kind}${f.page ? ` (page ${f.page})` : ''}: ${JSON.stringify(f.evidence)}\n      ${f.why}`);
+    console.log(`  ${f.blocking ? '!' : '-'} ${f.kind}${f.page ? ` (page ${f.page})` : f.second === undefined ? '' : ` (second ${Math.round(f.second)})`}: ${JSON.stringify(f.evidence)}\n      ${f.why}`);
   }
   for (const t of trials) {
     console.log(`  ? ${t.question}\n      without: ${JSON.stringify(t.without)}\n      with:    ${JSON.stringify(t.with)}`);
@@ -93,5 +98,5 @@ export function print(name: string, { verdict, findings, trials, cost }: Inspect
 }
 
 if (import.meta.main) {
-  for (const path of process.argv.slice(2)) print(basename(path), await inspect(await readFile(path)));
+  for (const path of process.argv.slice(2)) print(basename(path), await inspect(await readFile(path), path));
 }

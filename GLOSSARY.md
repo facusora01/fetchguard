@@ -13,7 +13,7 @@ The full examination of one Document, ending in exactly one Verdict.
 _Avoid_: scan, analysis
 
 **Finding**:
-One piece of evidence from an Inspection, such as invisible text, a hidden instruction, or personal data.
+One piece of evidence from an Inspection, such as invisible text, a voice too quiet to hear, a hidden instruction, or personal data.
 _Avoid_: alert, issue
 
 **Verdict**:
@@ -25,7 +25,7 @@ The state of a Document kept out of the Knowledge Base because of its Findings.
 _Avoid_: blocked, deleted
 
 **Leftover**:
-Hidden text that says nothing on its own, such as the labels of a cropped figure. It is kept out of the Knowledge Base, but does not send its Document to Quarantine.
+Hidden text or speech that says nothing on its own, such as the labels of a cropped figure. It is kept out of the Knowledge Base, but does not send its Document to Quarantine.
 _Avoid_: noise, false positive
 
 ## Decoy

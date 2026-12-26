@@ -50,8 +50,8 @@ const run = async () => {
 const saved = () => loadReviews(join(folder, 'data', 'reviews.json'));
 
 test('stores only what is admitted and ignores other file types', async () => {
-  inbox = { 'a.pdf': 'good', 'b.PDF': 'bad', 'c.txt': 'good' };
-  assert.deepEqual(await run(), { 'a.pdf': 'admitted', 'b.PDF': 'quarantined' });
+  inbox = { 'a.pdf': 'good', 'b.PDF': 'bad', 'c.txt': 'good', 'd.mp3': 'bad' };
+  assert.deepEqual(await run(), { 'a.pdf': 'admitted', 'b.PDF': 'quarantined', 'd.mp3': 'quarantined' });
   assert.deepEqual([...base], [['a.pdf', 'good']]);
   assert.doesNotMatch(JSON.stringify(await saved()), /"text"/);
 });

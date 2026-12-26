@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { compare, type Comparison } from './assistant.ts';
-import { showEvidence, type Evidence } from './evidence.ts';
+import { showEvidence, type Evidence, type Place } from './evidence.ts';
 import { loadReviews, reviewInbox, type Progress, type Reviews } from './review.ts';
 
 const PORT = 8080;
@@ -39,7 +39,7 @@ const same = (one: string, other: string) => {
   return timingSafeEqual(hash(one), hash(other));
 };
 
-type Services = { code: string; load?: () => Promise<Reviews>; review?: (progress: Progress) => Promise<unknown>; ask?: (question: string) => Promise<Comparison>; evidence?: (id: string, page: number) => Promise<Evidence | undefined> };
+type Services = { code: string; load?: () => Promise<Reviews>; review?: (progress: Progress) => Promise<unknown>; ask?: (question: string) => Promise<Comparison>; evidence?: (id: string, place: Place) => Promise<Evidence | undefined> };
 
 /** The web page and what it needs. Everything but the page itself asks for the access code. */
 export function createApp({ code, load = loadReviews, review = reviewInbox, ask = compare, evidence = showEvidence }: Services) {
@@ -87,8 +87,8 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
     if (route === 'GET /api/state') return send(response, 200, await state());
     if (route === 'GET /api/evidence') {
       const wanted = new URL(request.url!, 'http://localhost').searchParams;
-      const found = await evidence(wanted.get('id') ?? '', Number(wanted.get('page')));
-      if (!found) throw new Refused(404, 'That page is no longer in the inbox as it was inspected.');
+      const found = await evidence(wanted.get('id') ?? '', wanted.has('second') ? { second: Number(wanted.get('second')) } : { page: Number(wanted.get('page')) });
+      if (!found) throw new Refused(404, 'That document is no longer in the inbox as it was inspected.');
       return send(response, 200, found);
     }
     if (route === 'POST /api/review') {

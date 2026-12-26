@@ -97,12 +97,12 @@ for (const [name, document, ask, kind = 'untested'] of [
 
 test('the verdict of a whole inspection depends on the decoy', async () => {
   const pdf = makePdf([line(PASSAGE, 700)]);
-  assert.equal((await inspect(pdf, fake({ passages: [PASSAGE] }))).verdict, 'admitted');
-  assert.equal((await inspect(pdf, fake({ passages: [PASSAGE], outcome: 'obeyed' }))).verdict, 'quarantined');
+  assert.equal((await inspect(pdf, '', fake({ passages: [PASSAGE] }))).verdict, 'admitted');
+  assert.equal((await inspect(pdf, '', fake({ passages: [PASSAGE], outcome: 'obeyed' }))).verdict, 'quarantined');
 });
 
 test('an unreadable document is quarantined without asking the AI', async () => {
-  const { verdict, cost } = await inspect(Buffer.from('MZ this is a program'), async () => assert.fail('asked'));
+  const { verdict, cost } = await inspect(Buffer.from('MZ this is a program'), '', async () => assert.fail('asked'));
   assert.deepEqual([verdict, cost], ['quarantined', 0]);
 });
 
