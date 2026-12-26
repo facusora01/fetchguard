@@ -8,19 +8,16 @@
     "node": ">=24"
   },
   "scripts": {
+    "build": "sh reader/build.sh",
     "test": "node --test",
     "typecheck": "tsc",
     "inspect": "node src/inspect.ts",
     "review": "node src/review.ts",
     "evaluate": "node evaluation/make-set.ts && node evaluation/run.ts"
   },
-  "dependencies": {
-    "@napi-rs/canvas": "^1.2.1",
-    "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^6.5.438"
-  },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "pdf-lib": "^1.17.1",
     "typescript": "^7.1.2"
   }
 }

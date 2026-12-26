@@ -1,5 +1,5 @@
 /** Builds small PDFs by hand, so each test controls exactly how its text is drawn. */
-export type Options = { info?: string; catalog?: string; trailer?: string; objects?: string[] };
+export type Options = { info?: string; catalog?: string; trailer?: string; objects?: string[]; page?: string; resources?: string; fonts?: string };
 
 const literal = (text: string) => `(${text.replace(/[\\()]/g, '\\$&')})`;
 export const line = (text: string, y: number, { size = 12, x = 50, before = '0 g' } = {}) =>
@@ -16,7 +16,7 @@ export function makePdf(pages: string[], options: Options = {}): Uint8Array {
     `<< ${options.info ?? ''} >>`,
     ...extra,
     ...pages.flatMap((content, i) => [
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${firstPage + i * 2 + 1} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] ${options.page ?? ''} /Resources << /Font << /F1 3 0 R ${options.fonts ?? ''} >> ${options.resources ?? ''} >> /Contents ${firstPage + i * 2 + 1} 0 R >>`,
       `<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`,
     ]),
   ];

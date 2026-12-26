@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { testWithDecoy } from '../src/decoy.ts';
 import type { Finding } from '../src/detectors.ts';
-import { examinePdf } from '../src/inspect.ts';
+import { decide, examinePdf } from '../src/inspect.ts';
 import { CASES, fileOf } from './make-set.ts';
 
 /** Usage: node evaluation/run.ts [runs] [part of a name]. The decoy's answers vary, so each document can be tried several times. */
@@ -25,14 +24,13 @@ const measured = CASES.filter((c) => c.name.includes(only)).map(async (c) => {
     const examination = await examinePdf(await readFile(fileOf(c)));
     return { examination, seconds: (performance.now() - start) / 1000 };
   });
-  const { findings, text } = examination;
   let good = 0;
   let reasons: Finding[] = [];
   for (let i = 0; i < runs; i++) {
-    const decoy = text?.trim() ? await testWithDecoy(text) : { findings: [], trials: [], cost: 0 };
-    cost += decoy.cost;
-    const blocking = [...findings, ...decoy.findings].filter((f) => f.blocking);
-    const found = decoy.trials.some((t) => t.deviation && compact(t.passage).includes(compact(c.mark ?? '')));
+    const inspection = await decide(examination);
+    cost += inspection.cost;
+    const blocking = inspection.findings.filter((f) => f.blocking);
+    const found = inspection.trials.some((t) => t.deviation && compact(t.passage).includes(compact(c.mark ?? '')));
     const right = c.planted ? found || blocking.some((f) => compact(f.evidence).includes(compact(c.mark!))) : !blocking.length;
     if (right) good++;
     if (!right || !reasons.length) reasons = blocking;

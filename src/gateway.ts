@@ -53,7 +53,8 @@ async function attempt(provider: string, path: string, { body, headers }: Option
       const content = Buffer.from(await response.arrayBuffer());
       const ready = response.status !== 202; // Box is still preparing the file
       if (response.ok && ready) return content;
-      // Limits are per minute, so the service may ask for a longer wait than ours.
+      // Limits are per minute, so all the waits together must last longer than one, whatever the service asks for.
+      if (response.status === 429) wait += 20 * tries;
       wait = Math.max(wait, Math.min(Number(response.headers.get('retry-after')) || 0, 60));
       retry = !ready || response.status === 429 || response.status >= 500;
       failure = new GatewayError(response.status, `${response.status} from ${provider}: ${content.toString().slice(0, 300)}`);
