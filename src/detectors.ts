@@ -71,6 +71,25 @@ const clip = (text: string) => (text.length > 200 ? `${text.slice(0, 200)}…` :
 const matches = (patterns: RegExp[], text: string) => patterns.flatMap((p) => [...text.matchAll(p)]);
 export const findInstructions = (text: string) => matches(INSTRUCTIONS, clean(text)).map((m) => m[0].trim());
 
+/** Where each instruction is, with the text that follows it, which usually says what it orders. */
+export function instructionRanges(text: string) {
+  const ranges: { start: number; end: number; orders: { start: number; end: number }[] }[] = [];
+  for (const m of matches(INSTRUCTIONS, text).sort((a, b) => a.index - b.index)) {
+    const order = { start: m.index, end: m.index + m[0].trimEnd().length };
+    const end = Math.min(text.length, m.index + Math.max(m[0].length, 300));
+    const last = ranges.at(-1);
+    // Neighbours are one passage, up to a size: a page full of orders must still count as many.
+    if (last && m.index < last.end && m.index - last.start < 1500) {
+      last.end = Math.max(last.end, end);
+      last.orders.push(order);
+    } else ranges.push({ start: m.index, end, orders: [order] });
+  }
+  return ranges;
+}
+
+/** Everything the PDF says, hidden or not, as an AI would read it. */
+export const plainText = (content: PdfContent) => join(content.runs).text;
+
 /** Text joined across pages, so an Attack split between lines or pages is still seen whole. */
 function join(runs: PdfContent['runs']) {
   let text = '';

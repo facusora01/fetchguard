@@ -1,21 +1,22 @@
 import { buffer } from 'node:stream/consumers';
-import { detect, type Finding } from './detectors.ts';
+import { detect, plainText, type Finding } from './detectors.ts';
 import { readPdf } from './pdf.ts';
 
-/** Examines a PDF in this process. Hostile files can hang or crash it: use inspectPdf instead. */
-export async function examine(bytes: Uint8Array): Promise<Finding[]> {
+/** The text is missing when the PDF could not be read. */
+export type Examination = { findings: Finding[]; text?: string };
+
+/** Examines a PDF in this process. Hostile files can hang or crash it: use examinePdf instead. */
+export async function examine(bytes: Uint8Array): Promise<Examination> {
   try {
-    return detect(await readPdf(bytes));
+    const content = await readPdf(bytes);
+    return { findings: detect(content), text: plainText(content) };
   } catch (error) {
-    return [uninspectable((error as Error).message)];
+    return uninspectable((error as Error).message);
   }
 }
 
-export const uninspectable = (evidence: string): Finding => ({
-  kind: 'uninspectable',
-  blocking: true,
-  evidence: evidence.slice(0, 200),
-  why: 'It could not be examined, so it is not trusted',
+export const uninspectable = (evidence: string): Examination => ({
+  findings: [{ kind: 'uninspectable', blocking: true, evidence: evidence.slice(0, 200), why: 'It could not be examined, so it is not trusted' }],
 });
 
 if (import.meta.main) process.stdout.write(JSON.stringify(await examine(await buffer(process.stdin))));

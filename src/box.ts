@@ -12,15 +12,22 @@ async function request(url: string) {
   return response;
 }
 
-let base: Promise<string> | undefined;
+const known = new Map<string, Promise<string>>();
 /** Finds the connector's address, which only exists inside a Sprite allowed to use it. */
-export async function gateway(provider: string): Promise<string> {
+export function gateway(provider: string): Promise<string> {
+  const address = known.get(provider) ?? find(provider);
+  known.set(provider, address);
+  address.catch(() => known.delete(provider));
+  return address;
+}
+
+async function find(provider: string): Promise<string> {
   const { connections } = (await (await request(`${GATEWAY}/list`)).json()) as { connections: Connection[] };
   const found = connections.find((c) => c.provider === provider);
   if (!found) throw new Error(`The ${provider} connector is not available to this Sprite`);
   return found.gateway_base_url;
 }
-const box = () => (base ??= gateway('box').catch((error) => { base = undefined; throw error; }));
+const box = () => gateway('box');
 
 async function children(folderId: string): Promise<Entry[]> {
   const entries: Entry[] = [];
