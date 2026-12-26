@@ -31,7 +31,7 @@ An isolated AI with no access to real data or actions, given a Document only to 
 _Avoid_: sandbox, honeypot
 
 **Deviation**:
-A difference between how the Decoy behaves with a Document and how it behaves without it that shows the Document is giving it orders.
+A sign that a passage of a Document gives orders to an AI, found by asking the Decoy the same question with and without that passage. An order the Decoy resists still counts.
 _Avoid_: anomaly
 
 ## Protected side
