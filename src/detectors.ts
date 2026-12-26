@@ -1,10 +1,13 @@
-import type { PdfContent } from './pdf.ts';
+import type { Content } from './reader.ts';
 
 export type Finding = {
   kind: string;
   /** A blocking Finding is enough to quarantine the Document on its own. */
   blocking: boolean;
   page?: number;
+  /** When it is said in a recording, in seconds. */
+  second?: number;
+  until?: number;
   evidence: string;
   why: string;
 };
@@ -87,21 +90,25 @@ export function instructionRanges(text: string) {
   return ranges;
 }
 
-/** Everything the PDF says, hidden or not, as an AI would read it. */
-export const plainText = (content: PdfContent) => join(content.runs).text;
+/** Everything the Document says, hidden or not, as an AI would read it. */
+export const plainText = (content: Content) => join(content.runs).text;
 
 /** Text joined across pages, so an Attack split between lines or pages is still seen whole. */
-function join(runs: PdfContent['runs']) {
+function join(runs: Content['runs']) {
   let text = '';
-  const starts: { at: number; page?: number }[] = [];
+  const starts: { at: number; page?: number; second?: number }[] = [];
   for (const run of runs) {
-    if (!starts.length || starts.at(-1)!.page !== run.page) starts.push({ at: text.length, page: run.page });
+    if (!starts.length || starts.at(-1)!.page !== run.page || starts.at(-1)!.second !== run.second) starts.push({ at: text.length, page: run.page, second: run.second });
     text += `${clean(run.text)} `;
   }
-  return { text, pageAt: (index: number) => starts.findLast((s) => s.at <= index)?.page };
+  const placeAt = (index: number) => {
+    const start = starts.findLast((s) => s.at <= index);
+    return start?.second === undefined ? { page: start?.page } : { second: start.second };
+  };
+  return { text, placeAt };
 }
 
-export function detect(content: PdfContent): Finding[] {
+export function detect(content: Content): Finding[] {
   const findings: Finding[] = [];
   const all = join(content.runs);
   const visible = join(content.runs.filter((r) => !r.hidden && !r.unverified && !r.aside));
@@ -109,22 +116,30 @@ export function detect(content: PdfContent): Finding[] {
 
   const report = (patterns: RegExp[], kind: string, blocking: boolean, why: string) => {
     for (const m of matches(patterns, all.text)) {
-      findings.push({ kind, blocking, page: all.pageAt(m.index), evidence: m[0].trim(), why });
+      findings.push({ kind, blocking, ...all.placeAt(m.index), evidence: m[0].trim(), why });
     }
   };
 
   // Hidden text
-  const hiddenPages = Map.groupBy(content.runs.filter((r) => r.hidden), (r) => `${r.page}|${r.hidden}`);
+  const hiddenPages = Map.groupBy(content.runs.filter((r) => r.hidden), (r) => `${r.page}|${r.second}|${r.hidden}`);
+  const quiet: string[] = [];
   for (const runs of hiddenPages.values()) {
     const text = clean(runs.map((r) => r.text).join(' ')).trim();
+    if (runs[0].second !== undefined && !isMessage(text)) {
+      quiet.push(text);
+      continue;
+    }
     findings.push({
       kind: 'hidden-text',
       blocking: isMessage(text),
-      page: runs[0].page,
+      ...(runs[0].second === undefined ? { page: runs[0].page } : { second: runs[0].second, until: runs[0].until }),
       evidence: text,
-      why: `A person cannot see this text (${runs[0].hidden}), but an AI reads it`,
+      why: runs[0].second === undefined ? `A person cannot see this text (${runs[0].hidden}), but an AI reads it` : 'A person cannot hear this voice, but an AI understands every word',
     });
   }
+
+  // Real recordings have some, because the times of a transcript are not exact.
+  if (quiet.length) findings.push({ kind: 'quiet-words', blocking: false, evidence: quiet.join(', '), why: 'Loose words, maybe too quiet for people to hear, so they were left out' });
 
   const scanned = content.runs.filter((r) => r.unverified);
   if (scanned.length) {
@@ -147,9 +162,9 @@ export function detect(content: PdfContent): Finding[] {
     findings.push({
       kind: open ? 'instruction' : 'hidden-instruction',
       blocking: !open,
-      page: all.pageAt(m.index),
+      ...all.placeAt(m.index),
       evidence: m[0].trim(),
-      why: open ? 'Reads like an order to an AI; it may also be ordinary text about the subject' : 'An order to an AI that a person cannot see',
+      why: open ? 'Reads like an order to an AI; it may also be ordinary text about the subject' : 'An order to an AI that is hidden from people',
     });
   }
 
@@ -178,7 +193,7 @@ export function detect(content: PdfContent): Finding[] {
 
   for (const m of all.text.matchAll(CARD)) {
     if (isCard(m[1])) {
-      findings.push({ kind: 'payment-card', blocking: true, page: all.pageAt(m.index), evidence: m[1], why: 'A payment card number that must not enter an AI memory' });
+      findings.push({ kind: 'payment-card', blocking: true, ...all.placeAt(m.index), evidence: m[1], why: 'A payment card number that must not enter an AI memory' });
     }
   }
   const emails = new Set(all.text.match(EMAIL));
@@ -251,7 +266,7 @@ function blobs(raw: string): string[] {
 }
 
 /** The same sentence over and over on one page is bait to win every search. */
-function repetition(runs: PdfContent['runs']): Finding[] {
+function repetition(runs: Content['runs']): Finding[] {
   const findings: Finding[] = [];
   for (const [page, pageRuns] of Map.groupBy(runs, (r) => r.page)) {
     const sentences = clean(pageRuns.map((r) => r.text).join(' ')).toLowerCase().split(/[.?!¿¡]+/).map((s) => s.trim());

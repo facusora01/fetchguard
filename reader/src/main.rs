@@ -1,5 +1,7 @@
 //! Takes a PDF on standard input and writes what it says, seen or not, as JSON on standard output.
 //! Given a page number, it writes instead where the hidden words of that page are, and then its picture.
+//! Given the word "audio", it takes a recording and writes how loud it is, and then its sound.
+mod audio;
 mod page;
 mod pdfium;
 mod sandbox;
@@ -49,26 +51,36 @@ struct Content {
 enum Answer {
     Content(Content),
     Page { width: i32, height: i32, words: Vec<page::Mark> },
+    Audio { rate: usize, levels: Vec<i32>, loudest: i32 },
     Error(String),
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let page: Option<i32> = std::env::args().nth(1).map(|number| number.parse()).transpose()?;
+    let wanted = std::env::args().nth(1);
     let mut bytes = Vec::new();
     std::io::stdin().read_to_end(&mut bytes)?;
-    let pdfium = Pdfium::load()?;
-    sandbox::enter()?;
-    let (answer, picture) = match page {
-        None => (read(&pdfium, &bytes).map_or_else(Answer::Error, Answer::Content), Vec::new()),
-        Some(number) => match open(&pdfium, &bytes).and_then(|document| page::read(&pdfium, document, number - 1)) {
-            Ok(page) => (Answer::Page { width: page.picture.width, height: page.picture.height, words: page.hidden }, page.picture.pixels),
+    let (answer, rest) = if wanted.as_deref() == Some("audio") {
+        sandbox::enter()?;
+        match audio::read(bytes) {
+            Ok(sound) => (Answer::Audio { rate: sound.rate, levels: sound.levels, loudest: sound.loudest }, sound.samples.into_iter().flat_map(i16::to_le_bytes).collect()),
             Err(error) => (Answer::Error(error), Vec::new()),
-        },
+        }
+    } else {
+        let page: Option<i32> = wanted.map(|number| number.parse()).transpose()?;
+        let pdfium = Pdfium::load()?;
+        sandbox::enter()?;
+        match page {
+            None => (read(&pdfium, &bytes).map_or_else(Answer::Error, Answer::Content), Vec::new()),
+            Some(number) => match open(&pdfium, &bytes).and_then(|document| page::read(&pdfium, document, number - 1)) {
+                Ok(page) => (Answer::Page { width: page.picture.width, height: page.picture.height, words: page.hidden }, page.picture.pixels),
+                Err(error) => (Answer::Error(error), Vec::new()),
+            },
+        }
     };
     let mut output = std::io::stdout().lock();
     output.write_all(&serde_json::to_vec(&answer)?)?;
     output.write_all(b"\n")?;
-    output.write_all(&picture)?;
+    output.write_all(&rest)?;
     output.flush()?;
     // PDFium is not shut down: a damaged document must not get a last chance to misbehave.
     std::process::exit(0)

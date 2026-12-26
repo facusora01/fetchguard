@@ -18,7 +18,7 @@ let work: (progress: Progress) => Promise<unknown>;
 beforeEach(async () => {
   [started, asked, pause] = [0, [], undefined];
   work = async () => {};
-  app = createApp({ code: CODE, evidence: async (id, page) => (id === '7' && page === 2 ? { width: 1, height: 1, words: [], image: 'data:' } : undefined), ask: async (question) => (asked.push(question), await pause, { guarded: { text: 'right', sources: [] }, unguarded: { text: 'wrong', sources: [] } }), load: async () => reviews, review: (progress) => (started++, work(progress)) });
+  app = createApp({ code: CODE, evidence: async (id, place) => (id === '7' && (('page' in place && place.page === 2) || ('second' in place && place.second === 62.4)) ? { width: 1, height: 1, words: [], image: 'data:' } : undefined), ask: async (question) => (asked.push(question), await pause, { guarded: { text: 'right', sources: [] }, unguarded: { text: 'wrong', sources: [] } }), load: async () => reviews, review: (progress) => (started++, work(progress)) });
   await once(app.listen(0, '127.0.0.1'), 'listening');
   base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
 });
@@ -101,7 +101,7 @@ test('answers only two questions at once', async () => {
 
 test('shows a page only when there is evidence on it', async () => {
   const cookie = await login();
-  for (const [query, status] of [['id=7&page=2', 200], ['id=7&page=3', 404], ['id=7', 404], ['', 404]] as const) {
+  for (const [query, status] of [['id=7&page=2', 200], ['id=7&second=62.4', 200], ['id=7&page=3', 404], ['id=7&second=9', 404], ['id=7', 404], ['', 404]] as const) {
     assert.equal((await fetch(`${base}/api/evidence?${query}`, { headers: { cookie } })).status, status, query);
   }
 });

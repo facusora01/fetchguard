@@ -36,14 +36,16 @@ test('shows only pages with hidden text of the version that was inspected', asyn
     listInbox: async () => [file],
     download: async () => (downloads++, bytes),
     drawPage: async () => ({ width: 1, height: 1, words: [], png: Buffer.from('x') }),
+    cutClip: async () => assert.fail('not a recording'),
   };
-  for (const [id, page] of [['a', 1], ['a', 9], ['b', 2], ['constructor', 2], ['a', NaN]] as const) assert.equal(await showEvidence(id, page, use), undefined);
-  assert.equal(await showEvidence('a', 2, { ...use, listInbox: async () => [] }), undefined);
-  assert.equal(await showEvidence('a', 2, { ...use, download: async () => Buffer.from('changed') }), undefined);
+  for (const [id, page] of [['a', 1], ['a', 9], ['b', 2], ['constructor', 2], ['a', NaN]] as const) assert.equal(await showEvidence(id, { page }, use), undefined);
+  assert.equal(await showEvidence('a', { page: 2 }, { ...use, listInbox: async () => [] }), undefined);
+  assert.equal(await showEvidence('a', { page: 2 }, { ...use, download: async () => Buffer.from('changed') }), undefined);
   assert.equal(downloads, 0);
-  const [shown, again] = await Promise.all([showEvidence('a', 2, use), showEvidence('a', 2, use)]);
+  const [shown, again] = await Promise.all([showEvidence('a', { page: 2 }, use), showEvidence('a', { page: 2 }, use)]);
   assert.equal(shown, again);
-  assert.equal(shown?.image, 'data:image/png;base64,eA==');
-  assert.equal(await showEvidence('a', 2, use), shown);
+  assert.ok(shown && 'image' in shown);
+  assert.equal(shown.image, 'data:image/png;base64,eA==');
+  assert.equal(await showEvidence('a', { page: 2 }, use), shown);
   assert.equal(downloads, 1);
 });

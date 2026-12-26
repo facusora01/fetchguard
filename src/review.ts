@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isRecording } from './audio.ts';
 import { download, listInbox, type BoxFile } from './box.ts';
 import { inspect, print, type Inspection } from './inspect.ts';
 import { forget, store } from './knowledge.ts';
@@ -65,7 +66,7 @@ const unfinished = (review: Review): Review => ({
  */
 export async function reviewInbox(progress: Progress = () => {}, { path = REVIEWS, use = services } = {}): Promise<Reviews> {
   const reviews = await loadReviews(path);
-  const files = (await use.listInbox()).filter((f) => f.name.toLowerCase().endsWith('.pdf')); // ponytail: audio comes later
+  const files = (await use.listInbox()).filter((f) => f.name.toLowerCase().endsWith('.pdf') || isRecording(f.name));
 
   for (const [id, review] of Object.entries(reviews)) {
     const { name } = review;
@@ -118,7 +119,7 @@ async function examine(file: BoxFile, previous: Review | undefined, use: typeof 
   const bytes = await use.download(file);
   // Taken from the bytes themselves: the file may have changed since it was listed.
   const sha1 = createHash('sha1').update(bytes).digest('hex');
-  const { text = '', ...inspection } = await use.inspect(bytes);
+  const { text = '', ...inspection } = await use.inspect(bytes, file.name);
   const tries = previous?.sha1 === sha1 ? previous.tries + 1 : 1;
   return { review: { ...inspection, name: file.name, sha1, at: new Date().toISOString(), tries }, text };
 }
