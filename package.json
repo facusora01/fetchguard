@@ -1,0 +1,24 @@
+{
+  "name": "fetchguard",
+  "version": "0.1.0",
+  "description": "A guard agent that inspects documents before your AI is allowed to learn from them",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc",
+    "inspect": "node src/inspect.ts"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
