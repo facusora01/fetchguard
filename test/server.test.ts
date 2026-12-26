@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { connect, type AddressInfo } from 'node:net';
+import { afterEach, beforeEach, test } from 'node:test';
+import type { Progress, Reviews } from '../src/review.ts';
+import { createApp } from '../src/server.ts';
+
+const CODE = 'correct-horse';
+const reviews: Reviews = { 7: { name: 'a.pdf', sha1: 'secret-sha', at: 'now', tries: 1, verdict: 'admitted', findings: [], trials: [], cost: 1 } };
+
+let app: ReturnType<typeof createApp>;
+let base: string;
+let started: number;
+let work: (progress: Progress) => Promise<unknown>;
+
+beforeEach(async () => {
+  started = 0;
+  work = async () => {};
+  app = createApp({ code: CODE, load: async () => reviews, review: (progress) => (started++, work(progress)) });
+  await once(app.listen(0, '127.0.0.1'), 'listening');
+  base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
+});
+afterEach(() => app.close());
+
+const post = (path: string, body: string, cookie = '') => fetch(base + path, { method: 'POST', body, headers: { cookie } });
+const login = async () => (await post('/api/login', JSON.stringify({ code: CODE }))).headers.get('set-cookie')!.split(';')[0];
+const state = async (cookie: string) => (await fetch(`${base}/api/state`, { headers: { cookie } })).json() as Promise<Record<string, any>>;
+
+test('without the code there is a page but no data and no work', async () => {
+  assert.match(await (await fetch(base)).text(), /FetchGuard/);
+  for (const cookie of ['', '__Host-session=', '__Host-session=guess', `__Host-session=${CODE}`]) {
+    assert.equal((await fetch(`${base}/api/state`, { headers: { cookie } })).status, 401);
+    assert.equal((await post('/api/review', '{}', cookie)).status, 401);
+  }
+  assert.equal(started, 0);
+});
+
+test('refuses a wrong code and malformed requests', async () => {
+  for (const [body, status] of [['{"code":"wrong"}', 401], ['{"code":["correct-horse"]}', 401], ['null', 401], ['{', 400], ['x'.repeat(5000), 413]] as const) {
+    const response = await post('/api/login', body);
+    assert.equal(response.status, status, body.slice(0, 30));
+    assert.equal(response.headers.get('set-cookie'), null);
+  }
+});
+
+test('the cookie cannot be read by scripts or sent from other sites', async () => {
+  const cookie = (await post('/api/login', JSON.stringify({ code: ` ${CODE} ` }))).headers.get('set-cookie')!;
+  for (const flag of ['Secure', 'HttpOnly', 'SameSite=Strict']) assert.ok(cookie.includes(flag));
+  assert.ok(!cookie.includes(CODE));
+});
+
+test('only its own files may run on the page', async () => {
+  const policy = (await fetch(base)).headers.get('content-security-policy')!;
+  assert.match(policy, /default-src 'none'; script-src 'self';/);
+  assert.doesNotMatch(policy, /unsafe/);
+});
+
+test('another site cannot start a review', async () => {
+  const cookie = await login();
+  const response = await fetch(`${base}/api/review`, { method: 'POST', headers: { cookie, 'sec-fetch-site': 'same-site' } });
+  assert.equal(response.status, 403);
+  assert.equal(started, 0);
+});
+
+test('survives a request cut halfway', async () => {
+  const socket = connect((app.address() as AddressInfo).port, '127.0.0.1');
+  await once(socket, 'connect');
+  socket.write('POST /api/login HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n{"code"');
+  await new Promise((done) => setTimeout(done, 50));
+  socket.destroy();
+  await new Promise((done) => setTimeout(done, 50));
+  assert.equal((await fetch(base)).status, 200);
+});
+
+test('serves nothing outside the page', async () => {
+  const cookie = await login();
+  for (const path of ['/data/access-code', '/..%2fdata/access-code', '/constructor', '/api/other']) assert.equal((await fetch(base + path, { headers: { cookie } })).status, 404, path);
+});
+
+test('shows the documents, what is being inspected and what failed', async () => {
+  const cookie = await login();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  work = async (progress) => {
+    progress('b.pdf', new Error('Box is down'));
+    progress('c.pdf', 'inspecting');
+    await promise;
+    progress('c.pdf', 'unchanged');
+    throw new Error('stopped');
+  };
+  assert.equal((await post('/api/review', '{}', cookie)).status, 202);
+  assert.equal((await post('/api/review', '{}', cookie)).status, 202);
+  assert.equal(started, 1); // never two reviews at once
+  const during = await state(cookie);
+  assert.deepEqual([during.running, during.inspecting, during.problems], [true, 'c.pdf', [{ name: 'b.pdf', message: 'Box is down' }]]);
+  assert.deepEqual(during.documents, [{ id: '7', name: 'a.pdf', verdict: 'admitted', findings: [], trials: [], at: 'now' }]);
+  resolve();
+  await new Promise((done) => setImmediate(done));
+  const after = await state(cookie);
+  assert.deepEqual([after.running, after.inspecting, after.problems.length], [false, undefined, 2]);
+});

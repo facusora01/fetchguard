@@ -77,11 +77,13 @@ test('a document removed from the inbox is forgotten', async () => {
   assert.deepEqual(await saved(), {});
 });
 
-test('tries again what could not be tested', async () => {
+test('tries again what could not be tested, a few times', async () => {
   inbox = { 'a.pdf': 'busy' };
   assert.deepEqual(await run(), { 'a.pdf': 'quarantined' });
   assert.deepEqual(await run(), { 'a.pdf': 'quarantined' });
   assert.equal(inspected.length, 2);
+  for (let i = 0; i < 3; i++) await run();
+  assert.equal(inspected.length, 3); // each try is paid for, so not forever
 });
 
 test('one failure neither stops the rest nor counts as reviewed', async () => {
