@@ -159,6 +159,35 @@ async function login(code) {
   }
 }
 
+function answerSide(title, { text, sources }) {
+  const poisoned = sources.some((s) => s.verdict === 'quarantined');
+  return make('div', poisoned ? 'steered' : '',
+    make('h5', '', title),
+    make('p', '', text.replaceAll('**', '')),
+    sources.length ? make('ul', 'sources', ...sources.map((s) => make('li', s.verdict, s.verdict === 'quarantined' ? `Read ${s.name}, which FetchGuard quarantined` : `Read ${s.name}`))) : null);
+}
+
+let asking = false;
+async function ask(question) {
+  if (asking) return;
+  asking = true;
+  $('answers').hidden = true;
+  $('ask-status').textContent = 'Asking both assistants…';
+  try {
+    const { guarded, unguarded } = await call('/api/ask', { question });
+    $('answers').replaceChildren(answerSide('Without FetchGuard', unguarded), answerSide('With FetchGuard', guarded));
+    $('answers').hidden = false;
+    $('ask-status').textContent = '';
+  } catch (error) {
+    $('ask-status').textContent = error.status ? error.message : 'The connection was lost. Ask again.';
+  }
+  asking = false;
+}
+
+$('ask').addEventListener('submit', (event) => {
+  event.preventDefault();
+  ask($('question').value);
+});
 $('review').addEventListener('click', () => $('review').ariaDisabled !== 'true' && review());
 $('login').addEventListener('submit', (event) => {
   event.preventDefault();

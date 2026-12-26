@@ -32,6 +32,12 @@ button[aria-disabled='true'] { background: #7b828d; cursor: progress; }
 #login label { font-weight: 600; }
 .field { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
 input { font: inherit; flex: 1; min-width: 0; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid #7b828d; border-radius: 6px; background: var(--sheet); color: inherit; }
+#ask { margin-bottom: 1rem; }
+#ask label { font-weight: 600; }
+#ask-status:not(:empty) { margin-top: 0.5rem; }
+#answers { margin-bottom: 2rem; }
+#answers .sources { margin-top: 0.75rem; font-size: 0.875rem; color: var(--soft); }
+#answers .sources .quarantined { color: var(--stop); font-weight: 600; }
 #login-error { color: var(--stop); margin-top: 0.5rem; }
 
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }

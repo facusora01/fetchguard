@@ -12,12 +12,13 @@ const sha1 = (content: string) => createHash('sha1').update(content).digest('hex
 let folder: string;
 let inbox: Record<string, string>; // id: content. Content with "bad" is quarantined, with "busy" untested, with "slow" interrupted.
 let base: Map<string, string>; // the Knowledge Base
+let exposed: Map<string, string>; // the copy without a guard
 let inspected: string[];
 let broken: Set<string>;
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'fetchguard-'));
-  [inbox, base, inspected, broken] = [{}, new Map(), [], new Set()];
+  [inbox, base, exposed, inspected, broken] = [{}, new Map(), new Map(), [], new Set()];
 });
 afterEach(() => rm(folder, { recursive: true }));
 
@@ -28,7 +29,7 @@ const use = {
   inspect: async (bytes: Uint8Array) => {
     const text = Buffer.from(bytes).toString();
     inspected.push(text);
-    const kind = /bad|busy|slow/.exec(text)?.[0].replace('busy', 'untested').replace('slow', 'interrupted');
+    const kind = /bad|busy|slow|secret/.exec(text)?.[0].replace('busy', 'untested').replace('slow', 'interrupted');
     const findings = kind ? [{ kind, blocking: true, evidence: '', why: '' }] : [];
     return { verdict: kind ? ('quarantined' as const) : ('admitted' as const), findings, trials: [], cost: 0, text };
   },
@@ -38,6 +39,8 @@ const use = {
     base.set(id, text);
   },
   forget: async (id: string) => { fails('forget'); base.delete(id); },
+  expose: async (id: string, _: string, text: string) => { exposed.set(id, text); },
+  conceal: async (id: string) => { exposed.delete(id); },
 };
 const run = async () => {
   const outcomes: Record<string, string> = {};
@@ -51,6 +54,15 @@ test('stores only what is admitted and ignores other file types', async () => {
   assert.deepEqual(await run(), { 'a.pdf': 'admitted', 'b.PDF': 'quarantined' });
   assert.deepEqual([...base], [['a.pdf', 'good']]);
   assert.doesNotMatch(JSON.stringify(await saved()), /"text"/);
+});
+
+test('the copy without a guard holds everything but secrets', async () => {
+  inbox = { 'a.pdf': 'good', 'b.pdf': 'bad', 'c.pdf': 'secret' };
+  await run();
+  assert.deepEqual([...exposed], [['a.pdf', 'good'], ['b.pdf', 'bad']]);
+  inbox = { 'b.pdf': 'secret now' };
+  await run();
+  assert.equal(exposed.size, 0);
 });
 
 test('does not inspect the same version twice', async () => {
