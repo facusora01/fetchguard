@@ -1,10 +1,11 @@
 //! Takes a PDF on standard input and writes what it says, seen or not, as JSON on standard output.
+//! Given a page number, it writes instead where the hidden words of that page are, and then its picture.
 mod page;
 mod pdfium;
 mod sandbox;
 mod structure;
 
-use pdfium::{NEEDS_PASSWORD, Pdfium};
+use pdfium::{Handle, NEEDS_PASSWORD, Pdfium};
 use serde::Serialize;
 use std::io::{Read, Write};
 
@@ -47,29 +48,44 @@ struct Content {
 #[serde(rename_all = "lowercase")]
 enum Answer {
     Content(Content),
+    Page { width: i32, height: i32, words: Vec<page::Mark> },
     Error(String),
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let page: Option<i32> = std::env::args().nth(1).map(|number| number.parse()).transpose()?;
     let mut bytes = Vec::new();
     std::io::stdin().read_to_end(&mut bytes)?;
     let pdfium = Pdfium::load()?;
     sandbox::enter()?;
-    let answer = read(&pdfium, &bytes).map_or_else(Answer::Error, Answer::Content);
+    let (answer, picture) = match page {
+        None => (read(&pdfium, &bytes).map_or_else(Answer::Error, Answer::Content), Vec::new()),
+        Some(number) => match open(&pdfium, &bytes).and_then(|document| page::read(&pdfium, document, number - 1)) {
+            Ok(page) => (Answer::Page { width: page.picture.width, height: page.picture.height, words: page.hidden }, page.picture.pixels),
+            Err(error) => (Answer::Error(error), Vec::new()),
+        },
+    };
     let mut output = std::io::stdout().lock();
     output.write_all(&serde_json::to_vec(&answer)?)?;
+    output.write_all(b"\n")?;
+    output.write_all(&picture)?;
     output.flush()?;
     // PDFium is not shut down: a damaged document must not get a last chance to misbehave.
     std::process::exit(0)
 }
 
-fn read(pdfium: &Pdfium, bytes: &[u8]) -> Result<Content, String> {
-    // Safety: PDFium keeps pointing at `bytes`, which outlives the document.
+fn open(pdfium: &Pdfium, bytes: &[u8]) -> Result<Handle, String> {
+    // Safety: PDFium keeps pointing at `bytes`, which lives as long as the program.
     let document = unsafe { (pdfium.load_document)(bytes.as_ptr().cast(), bytes.len(), std::ptr::null()) };
     if document.is_null() {
         let error = unsafe { (pdfium.last_error)() };
         return Err(if error == NEEDS_PASSWORD { "encrypted with a password".into() } else { format!("unreadable PDF (error {error})") });
     }
+    Ok(document)
+}
+
+fn read(pdfium: &Pdfium, bytes: &[u8]) -> Result<Content, String> {
+    let document = open(pdfium, bytes)?;
     let pages = unsafe { (pdfium.page_count)(document) };
     if pages > MAX_PAGES {
         return Err(format!("{pages} pages, the limit is {MAX_PAGES}"));

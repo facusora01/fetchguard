@@ -3,21 +3,24 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { compare, type Comparison } from './assistant.ts';
+import { showEvidence, type Evidence } from './evidence.ts';
 import { loadReviews, reviewInbox, type Progress, type Reviews } from './review.ts';
 
 const PORT = 8080;
 const MAX_BODY = 4_096; // bytes
 const MAX_QUESTION = 300; // characters
+const MAX_ASKING = 2; // more would take the AI away from the reviews
 const CODE = fileURLToPath(new URL('../data/access-code', import.meta.url));
 
 const PAGES: Record<string, [file: string, type: string]> = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/schibsted-grotesk.woff2': ['schibsted-grotesk.woff2', 'font/woff2'],
 };
 // The page shows text taken from hostile Documents, so nothing but its own files may run or load.
 const HEADERS = {
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'cache-control': 'no-store',
@@ -36,13 +39,14 @@ const same = (one: string, other: string) => {
   return timingSafeEqual(hash(one), hash(other));
 };
 
-type Services = { code: string; load?: () => Promise<Reviews>; review?: (progress: Progress) => Promise<unknown>; ask?: (question: string) => Promise<Comparison> };
+type Services = { code: string; load?: () => Promise<Reviews>; review?: (progress: Progress) => Promise<unknown>; ask?: (question: string) => Promise<Comparison>; evidence?: (id: string, page: number) => Promise<Evidence | undefined> };
 
 /** The web page and what it needs. Everything but the page itself asks for the access code. */
-export function createApp({ code, load = loadReviews, review = reviewInbox, ask = compare }: Services) {
+export function createApp({ code, load = loadReviews, review = reviewInbox, ask = compare, evidence = showEvidence }: Services) {
   const session = createHmac('sha256', code).update('session').digest('hex'); // still valid after a restart
   const status = { reviewed: false, running: false, inspecting: undefined as string | undefined, problems: [] as { name?: string; message: string }[] };
 
+  let asking = 0;
   const start = async () => {
     if (status.running) return;
     Object.assign(status, { reviewed: true, running: true, problems: [] });
@@ -60,7 +64,7 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
 
   const state = async () => ({
     ...status,
-    documents: Object.entries(await load()).map(([id, { name, verdict, findings, trials, at }]) => ({ id, name, verdict, findings, trials, at })),
+    documents: Object.entries(await load()).map(([id, { name, verdict, findings, trials, at, exposed }]) => ({ id, name, verdict, findings, trials, at, exposed })),
   });
 
   const answer = async (request: IncomingMessage, response: ServerResponse) => {
@@ -81,6 +85,12 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
     const cookie = /(?:^|;\s*)__Host-session=([^;]*)/.exec(request.headers.cookie ?? '')?.[1] ?? '';
     if (!same(cookie, session)) throw new Refused(401, 'Enter the access code first.');
     if (route === 'GET /api/state') return send(response, 200, await state());
+    if (route === 'GET /api/evidence') {
+      const wanted = new URL(request.url!, 'http://localhost').searchParams;
+      const found = await evidence(wanted.get('id') ?? '', Number(wanted.get('page')));
+      if (!found) throw new Refused(404, 'That page is no longer in the inbox as it was inspected.');
+      return send(response, 200, found);
+    }
     if (route === 'POST /api/review') {
       void start();
       return send(response, 202, await state());
@@ -89,7 +99,13 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
       const { question } = await readBody(request);
       if (typeof question !== 'string' || !question.trim()) throw new Refused(400, 'Write a question first.');
       if (question.length > MAX_QUESTION) throw new Refused(400, `Questions can have up to ${MAX_QUESTION} characters.`);
-      return send(response, 200, await ask(question.trim()));
+      if (asking >= MAX_ASKING) throw new Refused(429, 'Other people are asking right now. Try again in a moment.');
+      asking++;
+      try {
+        return send(response, 200, await ask(question.trim()));
+      } finally {
+        asking--;
+      }
     }
     throw new Refused(404, 'There is nothing here.');
   };

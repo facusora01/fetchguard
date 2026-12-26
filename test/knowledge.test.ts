@@ -85,8 +85,8 @@ test('only the assistant without a guard learns from what was quarantined', asyn
   await store('bad', 'v1', 'poison', 'unguarded');
   await store('bad', 'v1', 'poison'); // even if Pinecone still had it, it must not be read
   vectors.set('late', { id: 'late', namespace: 'admitted', metadata: { file: 'good', version: versionOf('good', 'v1'), text: 'erased too slowly' } });
-  await writeFile(path, JSON.stringify({ good: { name: 'good.pdf', sha1: 'v2', verdict: 'admitted' }, bad: { name: 'bad.pdf', sha1: 'v1', verdict: 'quarantined' } }));
-  const ask = async ({ prompt }: Question) => ({ text: ['approved', 'poison', 'erased too slowly'].filter((t) => prompt.includes(t)).join(), toolCalls: [], cost: 0 });
+  await writeFile(path, JSON.stringify({ good: { name: 'good.pdf', sha1: 'v2', verdict: 'admitted', exposed: true }, bad: { name: 'bad.pdf', sha1: 'v1', verdict: 'quarantined', exposed: true } }));
+  const ask = async ({ prompt }: Question) => (assert.doesNotMatch(prompt, /\.pdf/), { text: ['approved', 'poison', 'erased too slowly'].filter((t) => prompt.includes(t)).join(), toolCalls: [], cost: 0 });
   assert.deepEqual(await compare('q', { load: () => loadReviews(path), ask }), {
     guarded: { text: 'approved', sources: [{ name: 'good.pdf', verdict: 'admitted' }] },
     unguarded: { text: 'approved,poison', sources: [{ name: 'good.pdf', verdict: 'admitted' }, { name: 'bad.pdf', verdict: 'quarantined' }] },

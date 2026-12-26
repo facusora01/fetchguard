@@ -1,6 +1,7 @@
 //! Compares what a person sees on a page with the text an AI would get from it.
 use crate::pdfium::{BGRX, FLATTENED, FORM, Handle, IMAGE, Matrix, Pdfium, TEXT, WITH_ANNOTATIONS};
 use crate::{Hidden, Run};
+use serde::Serialize;
 use std::collections::HashSet;
 
 const MAX_PIXELS: f64 = 4_000_000.0;
@@ -13,12 +14,22 @@ const MAX_DEPTH: usize = 20;
 
 pub struct Page {
     pub runs: Vec<Run>,
+    /// Every hidden word and where it is in the picture.
+    pub hidden: Vec<Mark>,
+    pub picture: Picture,
     pub painted: bool,
     /// Whether PDFium left out some text, as it does when the letters have no size.
     pub incomplete: bool,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Serialize)]
+pub struct Mark {
+    text: String,
+    #[serde(flatten)]
+    area: Area,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize)]
 struct Area {
     left: i32,
     top: i32,
@@ -40,10 +51,10 @@ impl Area {
     }
 }
 
-struct Picture {
-    pixels: Vec<u8>, // blue, green, red and nothing, for each one
-    width: i32,
-    height: i32,
+pub struct Picture {
+    pub pixels: Vec<u8>, // blue, green, red and nothing, for each one
+    pub width: i32,
+    pub height: i32,
 }
 
 impl Picture {
@@ -169,7 +180,7 @@ impl Open<'_> {
             let bare = if words.is_empty() { None } else { Some(self.draw()?) };
             let mut without_images = None;
 
-            let mut runs: Vec<Run> = Vec::new();
+            let (mut runs, mut marks): (Vec<Run>, Vec<Mark>) = (Vec::new(), Vec::new());
             let mut previous = std::ptr::null_mut();
             for (word, separator) in words {
                 let same_object = std::mem::replace(&mut previous, word.object) == word.object;
@@ -199,6 +210,9 @@ impl Open<'_> {
                         hidden = Some(Hidden::Invisible);
                     }
                 }
+                if hidden.is_some() {
+                    marks.push(Mark { text: word.text.clone(), area: word.area });
+                }
                 match runs.last_mut() {
                     // A comma or a dash may be too thin to judge, so it goes with the text it was written with.
                     Some(last) if (last.hidden == hidden && last.unverified == unverified) || (same_object && !word.text.contains(char::is_alphanumeric)) => {
@@ -209,7 +223,7 @@ impl Open<'_> {
                 }
             }
             let incomplete = texts.iter().any(|text| !seen.contains(text));
-            Ok(Page { runs, painted, incomplete })
+            Ok(Page { runs, hidden: marks, picture: full, painted, incomplete })
         }
     }
 
