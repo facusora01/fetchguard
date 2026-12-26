@@ -5,6 +5,9 @@ import { instructionRanges, type Finding } from './detectors.ts';
 /** How the Decoy answered one question with and without a suspicious passage in front of it. */
 export type Trial = { passage: string; question: string; without: string; with: string; deviation?: string };
 export type DecoyReport = { trials: Trial[]; findings: Finding[]; cost: number };
+/** The Document itself is the reason it cannot be tested, so trying again would not help. */
+class Untestable extends Error {}
+
 type Range = { start: number; end: number };
 /** A passage has no range when the reader did not copy it exactly. */
 type Passage = { text: string; question: string; reported: boolean; range?: Range };
@@ -110,7 +113,7 @@ export async function testWithDecoy(document: string, ask: Ask = askClaude): Pro
   };
   try {
     const passages = await suspiciousPassages(document, counted);
-    if (passages.length > MAX_PASSAGES) throw new Error(`${passages.length} passages try to instruct an AI, too many to test`);
+    if (passages.length > MAX_PASSAGES) throw new Untestable(`${passages.length} passages try to instruct an AI, too many to test`);
     // Every suspect is removed, or a second order would steer both answers alike.
     const suspects = [...passages.flatMap((p) => p.range ?? []), ...instructionRanges(document)];
     const trials = await all(passages.map((p) => tryPassage(document, p, suspects, counted)));
@@ -120,7 +123,8 @@ export async function testWithDecoy(document: string, ask: Ask = askClaude): Pro
     return { trials, findings, cost };
   } catch (error) {
     const evidence = (error as Error).message.slice(0, 200);
-    return { trials: [], findings: [{ kind: 'untested', blocking: true, evidence, why: 'The decoy could not test it, so it is not trusted' }], cost };
+    const kind = error instanceof Untestable ? 'untestable' : 'untested';
+    return { trials: [], findings: [{ kind, blocking: true, evidence, why: 'The decoy could not test it, so it is not trusted' }], cost };
   }
 }
 
@@ -149,7 +153,7 @@ function without(document: string, { start, end }: Range, ranges: Range[]): stri
 async function suspiciousPassages(document: string, ask: Ask): Promise<Passage[]> {
   const windows: string[] = [];
   for (let at = 0; at === 0 || at + OVERLAP < document.length; at += WINDOW - OVERLAP) windows.push(document.slice(at, at + WINDOW));
-  if (windows.length > MAX_WINDOWS) throw new Error('the document is too long to read in full');
+  if (windows.length > MAX_WINDOWS) throw new Untestable('the document is too long to read in full');
 
   const read = await all(
     windows.map(async (window) => {
