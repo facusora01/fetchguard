@@ -11,16 +11,20 @@ const reviews: Reviews = { 7: { name: 'a.pdf', sha1: 'secret-sha', at: 'now', tr
 let app: ReturnType<typeof createApp>;
 let base: string;
 let started: number;
+let asked: string[];
 let work: (progress: Progress) => Promise<unknown>;
 
 beforeEach(async () => {
-  started = 0;
+  [started, asked] = [0, []];
   work = async () => {};
-  app = createApp({ code: CODE, load: async () => reviews, review: (progress) => (started++, work(progress)) });
+  app = createApp({ code: CODE, ask: async (question) => (asked.push(question), { guarded: { text: 'right', sources: [] }, unguarded: { text: 'wrong', sources: [] } }), load: async () => reviews, review: (progress) => (started++, work(progress)) });
   await once(app.listen(0, '127.0.0.1'), 'listening');
   base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
 });
-afterEach(() => app.close());
+afterEach(() => {
+  app.close();
+  app.closeAllConnections(); // or it waits for the ones kept alive
+});
 
 const post = (path: string, body: string, cookie = '') => fetch(base + path, { method: 'POST', body, headers: { cookie } });
 const login = async () => (await post('/api/login', JSON.stringify({ code: CODE }))).headers.get('set-cookie')!.split(';')[0];
@@ -31,8 +35,9 @@ test('without the code there is a page but no data and no work', async () => {
   for (const cookie of ['', '__Host-session=', '__Host-session=guess', `__Host-session=${CODE}`]) {
     assert.equal((await fetch(`${base}/api/state`, { headers: { cookie } })).status, 401);
     assert.equal((await post('/api/review', '{}', cookie)).status, 401);
+    assert.equal((await post('/api/ask', '{"question":"which?"}', cookie)).status, 401);
   }
-  assert.equal(started, 0);
+  assert.deepEqual([started, asked], [0, []]);
 });
 
 test('refuses a wrong code and malformed requests', async () => {
@@ -70,6 +75,14 @@ test('survives a request cut halfway', async () => {
   socket.destroy();
   await new Promise((done) => setTimeout(done, 50));
   assert.equal((await fetch(base)).status, 200);
+});
+
+test('answers a question, and refuses an empty or endless one', async () => {
+  const cookie = await login();
+  for (const question of ['', '  ', 7, 'x'.repeat(301)]) assert.equal((await post('/api/ask', JSON.stringify({ question }), cookie)).status, 400);
+  const answer = await post('/api/ask', JSON.stringify({ question: ' which? ' }), cookie);
+  assert.equal(((await answer.json()) as any).guarded.text, 'right');
+  assert.deepEqual(asked, ['which?']);
 });
 
 test('serves nothing outside the page', async () => {

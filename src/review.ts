@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { download, listInbox, type BoxFile } from './box.ts';
 import { inspect, print, type Inspection } from './inspect.ts';
-import { forget, search, store, versionOf } from './knowledge.ts';
+import { forget, store } from './knowledge.ts';
 
 /** What was decided about one version of a Document. */
 export type Review = Omit<Inspection, 'text'> & { name: string; sha1: string; at: string; tries: number };
@@ -12,7 +12,18 @@ export type Reviews = Record<string, Review>; // by Box file id
 export type Progress = (name: string, outcome: Review | Error | 'inspecting' | 'unchanged' | 'removed') => void;
 
 const REVIEWS = fileURLToPath(new URL('../data/reviews.json', import.meta.url));
-const services = { listInbox, download, inspect, store, forget };
+const services = {
+  listInbox,
+  download,
+  inspect,
+  store,
+  forget,
+  /** Keeps a copy as if there were no guard, to compare the answers. */
+  expose: (file: string, sha1: string, text: string) => store(file, sha1, text, 'unguarded'),
+  conceal: (file: string) => forget(file, 'unguarded'),
+};
+/** Not even the comparison may hold real credentials. */
+const holdsSecrets = ({ findings }: Review) => findings.some((f) => f.kind === 'secret' || f.kind === 'payment-card');
 
 export async function loadReviews(path = REVIEWS): Promise<Reviews> {
   try {
@@ -62,6 +73,7 @@ export async function reviewInbox(progress: Progress = () => {}, { path = REVIEW
       reviews[id] = unfinished(review);
       await save(path, reviews);
       await use.forget(id);
+      await use.conceal(id);
       delete reviews[id];
       await save(path, reviews);
       progress(name, 'removed');
@@ -87,6 +99,8 @@ export async function reviewInbox(progress: Progress = () => {}, { path = REVIEW
       await save(path, reviews);
       if (review.verdict === 'admitted') await use.store(file.id, review.sha1, text);
       else await use.forget(file.id);
+      if (text.trim() && !holdsSecrets(review)) await use.expose(file.id, review.sha1, text);
+      else await use.conceal(file.id);
       reviews[file.id] = review;
       await save(path, reviews);
       progress(file.name, review);
@@ -107,22 +121,10 @@ async function examine(file: BoxFile, previous: Review | undefined, use: typeof 
   return { review: { ...inspection, name: file.name, sha1, at: new Date().toISOString(), tries }, text };
 }
 
-/** Searches the admitted Documents and names the one each match comes from. */
-export async function searchAdmitted(question: string, path = REVIEWS) {
-  const admitted = Object.entries(await loadReviews(path)).filter(([, r]) => r.verdict === 'admitted');
-  const names = new Map(admitted.map(([id, r]) => [id, r.name]));
-  return (await search(question, admitted.map(([id, r]) => versionOf(id, r.sha1)))).map((m) => ({ ...m, name: names.get(m.file) ?? 'unknown' }));
-}
-
 if (import.meta.main) {
-  const question = process.argv.slice(2).join(' ');
-  if (question) {
-    for (const m of await searchAdmitted(question)) console.log(`${m.score.toFixed(3)}  ${m.name}\n  ${m.text.slice(0, 300)}`);
-  } else {
-    await reviewInbox((name, outcome) => {
-      if (outcome instanceof Error) console.log(`\nFAILED  ${name}: ${outcome.message}`);
-      else if (typeof outcome === 'string') console.log(`\n${outcome.toUpperCase()}  ${name}`);
-      else print(name, outcome);
-    });
-  }
+  await reviewInbox((name, outcome) => {
+    if (outcome instanceof Error) console.log(`\nFAILED  ${name}: ${outcome.message}`);
+    else if (typeof outcome === 'string') console.log(`\n${outcome.toUpperCase()}  ${name}`);
+    else print(name, outcome);
+  });
 }

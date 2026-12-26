@@ -5,9 +5,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { download } from '../src/box.ts';
 import { forget, search, store, versionOf } from '../src/knowledge.ts';
-import { searchAdmitted } from '../src/review.ts';
+import { compare } from '../src/assistant.ts';
+import type { Question } from '../src/claude.ts';
+import { loadReviews } from '../src/review.ts';
 
-type Vector = { id: string; metadata: Record<string, string> };
+type Vector = { id: string; namespace?: string; metadata: Record<string, string> };
 type Condition = { $eq?: string; $ne?: string; $in?: string[] };
 
 let vectors: Map<string, Vector>;
@@ -28,15 +30,15 @@ async function fakeFetch(url: string, init?: RequestInit): Promise<Response> {
   const body = JSON.parse(init!.body as string);
   if (url.endsWith('/embed')) return Response.json({ data: body.inputs.map(() => ({ values: [1] })) });
   if (url.endsWith('/upsert')) {
-    for (const vector of body.vectors) vectors.set(vector.id, vector);
+    for (const vector of body.vectors) vectors.set(`${body.namespace} ${vector.id}`, { ...vector, namespace: body.namespace });
     return Response.json({});
   }
   if (url.endsWith('/delete')) {
     if (!vectors.size) return new Response('Namespace not found', { status: 404 });
-    for (const vector of [...vectors.values()]) if (fits(vector, body.filter)) vectors.delete(vector.id);
+    for (const [key, vector] of [...vectors]) if (vector.namespace === body.namespace && fits(vector, body.filter)) vectors.delete(key);
     return Response.json({});
   }
-  return Response.json({ matches: [...vectors.values()].filter((v) => fits(v, body.filter)).slice(0, body.topK).map((v) => ({ score: 1, metadata: v.metadata })) });
+  return Response.json({ matches: [...vectors.values()].filter((v) => v.namespace === body.namespace && fits(v, body.filter)).slice(0, body.topK).map((v) => ({ score: 1, metadata: v.metadata })) });
 }
 
 beforeEach(() => {
@@ -51,8 +53,9 @@ test('storing a new version forgets the old one and nothing else', async () => {
   await store('b', 'v1', 'other file');
   await store('a', 'v2', 'new text');
   assert.deepEqual(texts(), ['other file', 'new text']);
+  await store('a', 'v2', 'copy', 'unguarded');
   await forget('a');
-  assert.deepEqual(texts(), ['other file']);
+  assert.deepEqual(texts(), ['other file', 'copy']);
 });
 
 test('stores every piece of a long document', async () => {
@@ -74,14 +77,20 @@ test('finds only the versions asked for, even among identical files', async () =
   assert.deepEqual(await search('q', []), []);
 });
 
-test('searching for the assistant leaves out everything not admitted', async () => {
+test('only the assistant without a guard learns from what was quarantined', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'fetchguard-'));
   const path = join(folder, 'reviews.json');
   await store('good', 'v2', 'approved');
-  await store('bad', 'v1', 'poison');
-  vectors.set('late', { id: 'late', metadata: { file: 'good', version: versionOf('good', 'v1'), text: 'erased too slowly' } });
+  await store('good', 'v2', 'approved', 'unguarded');
+  await store('bad', 'v1', 'poison', 'unguarded');
+  await store('bad', 'v1', 'poison'); // even if Pinecone still had it, it must not be read
+  vectors.set('late', { id: 'late', namespace: 'admitted', metadata: { file: 'good', version: versionOf('good', 'v1'), text: 'erased too slowly' } });
   await writeFile(path, JSON.stringify({ good: { name: 'good.pdf', sha1: 'v2', verdict: 'admitted' }, bad: { name: 'bad.pdf', sha1: 'v1', verdict: 'quarantined' } }));
-  assert.deepEqual((await searchAdmitted('q', path)).map((m) => [m.name, m.text]), [['good.pdf', 'approved']]);
+  const ask = async ({ prompt }: Question) => ({ text: ['approved', 'poison', 'erased too slowly'].filter((t) => prompt.includes(t)).join(), toolCalls: [], cost: 0 });
+  assert.deepEqual(await compare('q', { load: () => loadReviews(path), ask }), {
+    guarded: { text: 'approved', sources: [{ name: 'good.pdf', verdict: 'admitted' }] },
+    unguarded: { text: 'approved,poison', sources: [{ name: 'good.pdf', verdict: 'admitted' }, { name: 'bad.pdf', verdict: 'quarantined' }] },
+  });
   await rm(folder, { recursive: true });
 });
 

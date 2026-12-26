@@ -1,12 +1,13 @@
 import { GatewayError, requestJson } from './gateway.ts';
 
 const INDEX = '/indexes/knowledge-base';
-const NAMESPACE = 'admitted';
 const MODEL = 'multilingual-e5-large'; // reads about 500 tokens at a time
 const CHUNK = 700; // characters: small enough for scripts where each one is about a token
 const OVERLAP = 150;
 const BATCH = 50;
 
+/** Unguarded is what an AI would learn without FetchGuard. It is only there to compare. */
+export type Base = 'admitted' | 'unguarded';
 export type Match = { file: string; text: string; score: number };
 
 const pinecone = <T>(path: string, body: unknown) => requestJson<T>('pinecone', path, { body, headers: { 'x-pinecone-api-version': '2025-10' } });
@@ -42,25 +43,25 @@ async function embed(texts: string[], input_type: 'passage' | 'query'): Promise<
 }
 
 /** Stores one version of a Document and forgets any other version of it. */
-export async function store(file: string, sha1: string, text: string): Promise<void> {
+export async function store(file: string, sha1: string, text: string, base: Base = 'admitted'): Promise<void> {
   const chunks = split(text);
   const version = versionOf(file, sha1);
   for (let at = 0; at < chunks.length; at += BATCH) {
     const batch = chunks.slice(at, at + BATCH);
     const values = await embed(batch, 'passage');
     await pinecone(`${INDEX}/vectors/upsert`, {
-      namespace: NAMESPACE,
+      namespace: base,
       vectors: batch.map((chunk, i) => ({ id: `${version}#${at + i}`, values: values[i], metadata: { file, version, text: chunk } })),
     });
   }
-  await erase({ file: { $eq: file }, version: { $ne: version } });
+  await erase({ file: { $eq: file }, version: { $ne: version } }, base);
 }
 
-export const forget = (file: string) => erase({ file: { $eq: file } });
+export const forget = (file: string, base: Base = 'admitted') => erase({ file: { $eq: file } }, base);
 
-async function erase(filter: object): Promise<void> {
+async function erase(filter: object, base: Base): Promise<void> {
   try {
-    await pinecone(`${INDEX}/vectors/delete`, { namespace: NAMESPACE, filter });
+    await pinecone(`${INDEX}/vectors/delete`, { namespace: base, filter });
   } catch (error) {
     // The namespace does not exist until something is stored, so there is nothing to erase.
     if (!(error instanceof GatewayError && error.status === 404)) throw error;
@@ -68,11 +69,11 @@ async function erase(filter: object): Promise<void> {
 }
 
 /** Searches only the given versions: Pinecone may take a while to forget the others. */
-export async function search(question: string, versions: string[], topK = 5): Promise<Match[]> {
+export async function search(question: string, versions: string[], base: Base = 'admitted', topK = 5): Promise<Match[]> {
   if (!versions.length) return [];
   const [vector] = await embed([question], 'query');
   const { matches } = await pinecone<{ matches: { score: number; metadata: { file: string; text: string } }[] }>(`${INDEX}/query`, {
-    namespace: NAMESPACE,
+    namespace: base,
     vector,
     topK,
     includeMetadata: true,
