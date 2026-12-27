@@ -7,13 +7,10 @@ export function towards(x, y, far, most) {
   return [x * step, y * step];
 }
 
-/** Degrees that a head drawn facing left turns to look higher or lower. It cannot look behind, so only the height counts. */
-export const tilt = (x, y, most) => Math.max(-most, Math.min(most, (-Math.atan2(y, Math.abs(x)) * 180) / Math.PI / 3));
-
 function follow(dog) {
   const eyes = [...dog.querySelectorAll('.eye')].map((eye) => ({ eye, x: Number(eye.dataset.x), y: Number(eye.dataset.y), reach: Number(eye.dataset.reach), at: [0, 0] }));
   const head = dog.querySelector('.head');
-  let turned = 0;
+  let moved = [0, 0];
   let pointer; // in the window, or nothing when it is outside
   let frame = 0;
 
@@ -34,8 +31,9 @@ function follow(dog) {
     }
     if (head) {
       const seen = pointer && local(dog);
-      turned = ease(turned, seen ? tilt(seen.x - eyes[0].x, seen.y - eyes[0].y, 9) : 0);
-      head.setAttribute('transform', `rotate(${turned} ${head.dataset.pivot})`);
+      const [x, y] = seen ? towards(seen.x - Number(head.dataset.x), seen.y - Number(head.dataset.y), 900, Number(head.dataset.reach)) : [0, 0];
+      moved = [ease(moved[0], x), ease(moved[1], y)];
+      head.setAttribute('transform', `translate(${moved.join(' ')})`);
     }
     frame = left > 0.02 ? requestAnimationFrame(draw) : 0;
   };

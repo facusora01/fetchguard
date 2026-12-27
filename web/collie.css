@@ -5,11 +5,13 @@ button:hover { background: #2f4a6a; border-color: #2f4a6a; }
 :focus-visible { outline-color: #d08a1c; }
 .hint { color: var(--soft); font-size: 0.95rem; }
 
-.rail { position: sticky; top: 0; align-self: start; height: 100vh; min-height: 38rem; display: flex; flex-direction: column; padding: 1.75rem 2rem 0; background: #dbe6ea; overflow: hidden; }
-.rail .mark { font-size: 1.25rem; }
+.rail { position: sticky; top: 0; align-self: start; height: 100vh; min-height: 38rem; display: flex; flex-direction: column; padding: 1.75rem 2rem 0; background: #17303d; color: #fff8e8; overflow: hidden; }
+.intro { position: relative; z-index: 1; }
+.rail .mark { color: var(--glow); font-size: 1.25rem; }
 .rail h1 { font-size: 1.95rem; line-height: 1.08; margin-top: 1rem; }
-.rail .lead { font-size: 1rem; color: #3b4a59; margin-top: 0.6rem; }
-.farm { display: block; flex: 1 1 0; min-height: 0; width: calc(100% + 4rem); margin: 1rem -2rem 0; }
+.rail .lead { font-size: 1rem; color: #dbe5e4; margin-top: 0.6rem; }
+.rail::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 21rem; background: linear-gradient(#17303d 35%, #17303d00); }
+.farm { position: absolute; inset: 0; width: 100%; height: 100%; }
 .socket { fill: #0b0708; }
 .steps { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1.5rem 2rem; }
 .steps p { color: var(--soft); margin-top: 0.35rem; }
@@ -59,8 +61,15 @@ dialog, #sheet { background: #0c1622; }
 .heard { fill: #6d87a3; }
 @media (max-width: 62rem) {
   body { grid-template-columns: 1fr; }
-  .rail { position: static; height: auto; min-height: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; }
-  .intro { padding: 1.75rem max(1.25rem, 5vw); }
-  .farm { width: 100%; height: 100%; min-height: 19rem; margin: 0; }
+  .rail { position: relative; height: 30rem; min-height: 0; padding: 1.75rem max(1.25rem, 5vw); }
+  .intro { max-width: 46%; }
+  .rail::before { display: none; }
+  /* The scene is a tall picture, so on a wide screen it takes the right half and fades into the sky. */
+  .farm { left: auto; width: 27rem; mask-image: linear-gradient(90deg, transparent, #000 30%); }
 }
-@media (max-width: 40rem) { .rail { grid-template-columns: 1fr; } .intro { padding-bottom: 0; } .farm { height: 19rem; } }
+@media (max-width: 46rem) {
+  .rail { height: 41rem; }
+  .intro { max-width: none; }
+  .rail::before { display: block; }
+  .farm { width: 100%; mask-image: none; }
+}
