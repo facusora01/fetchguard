@@ -58,7 +58,7 @@ export async function call(path, body) {
   const response = await fetch(path, body && { method: 'POST', headers: { 'content-type': file ? 'application/octet-stream' : 'application/json' }, body: file ? body : JSON.stringify(body) });
   const answer = await response.json();
   if (response.status === 401) welcome(false); // the session ended, so the code is asked for again
-  if (!response.ok) throw Object.assign(new Error(answer.error), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(answer.error), { status: response.status, wait: answer.wait });
   return answer;
 }
 
@@ -212,8 +212,16 @@ async function login(code) {
     $('login-error').textContent = '';
     await open();
   } catch (error) {
+    if (error.wait) return holdLogin(Date.now() + error.wait * 1000);
     $('login-error').textContent = error.status ? error.message : 'The connection was lost. Try again.';
   }
+}
+/** Too many wrong codes: nothing can be sent until then. */
+function holdLogin(until) {
+  const left = Math.ceil((until - Date.now()) / 60_000);
+  $('login').querySelector('button').disabled = left > 0;
+  say($('login-error'), left > 0 ? `Too many wrong codes. Try again in ${count(left, 'minute')}.` : '');
+  if (left > 0) setTimeout(holdLogin, 1000, until);
 }
 
 let library = [];

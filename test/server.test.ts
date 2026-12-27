@@ -82,6 +82,16 @@ test('refuses a wrong code and malformed requests', async () => {
   }
 });
 
+test('five wrong codes make that address wait, and nobody else', async () => {
+  const attempt = (code: string, address: string) => fetch(`${base}/api/login`, { method: 'POST', body: JSON.stringify({ code }), headers: { 'fly-client-ip': address } });
+  // All at once, so that being fast does not give more tries.
+  const statuses = (await Promise.all(Array.from({ length: 12 }, () => attempt('wrong', '1.1.1.1')))).map((r) => r.status);
+  assert.deepEqual(statuses.sort(), [...Array(4).fill(401), ...Array(8).fill(429)]);
+  const refused = await attempt(CODE, '1.1.1.1');
+  assert.deepEqual([refused.status, refused.headers.get('retry-after'), refused.headers.get('set-cookie')], [429, '60', null]);
+  assert.equal((await attempt(CODE, '2.2.2.2')).status, 200);
+});
+
 test('the cookie cannot be read by scripts or sent from other sites', async () => {
   const cookie = (await post('/api/login', JSON.stringify({ code: ` ${CODE} ` }))).headers.get('set-cookie')!;
   for (const flag of ['Secure', 'HttpOnly', 'SameSite=Strict']) assert.ok(cookie.includes(flag));

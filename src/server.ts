@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
+import { createAttempts } from './attempts.ts';
 import { compare, questionFor, type Comparison } from './assistant.ts';
 import { MAX_FILE } from './box.ts';
 import { overBudget } from './budget.ts';
@@ -61,9 +62,11 @@ const HEADERS = {
 
 class Refused extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  wait?: number;
+  constructor(status: number, message: string, /** Seconds. */ wait?: number) {
     super(message);
     this.status = status;
+    this.wait = wait;
   }
 }
 
@@ -80,6 +83,7 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
   const session = (ends: string) => `${ends}.${createHmac('sha256', code).update(`session ${ends}`).digest('hex')}`;
   const status = { reviewed: false, running: false, inspecting: undefined as string | undefined, problems: [] as { name?: string; message: string }[] };
 
+  const attempts = createAttempts();
   let asking = 0;
   let receiving = false; // a file; two at once would not fit in memory
   const start = async () => {
@@ -118,10 +122,19 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
     if (request.method === 'POST' && (request.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin') throw new Refused(403, 'That came from another site.');
     if (route === 'POST /api/login') {
       const { code: given } = await readBody(request);
+      const address = String(request.headers['fly-client-ip'] ?? request.socket.remoteAddress); // Fly replaces whatever the sender wrote there
+      const mayTry = () => {
+        const wait = attempts.wait(address);
+        if (wait) throw new Refused(429, 'Too many wrong codes. Try again later.', wait);
+      };
+      mayTry(); // even the right code waits, or guessing could go on
       if (typeof given !== 'string' || !same(given.trim(), code)) {
         console.warn(`${new Date().toISOString()} refused a wrong access code`);
-        throw new Refused(401, 'That code is not right.');
+        const left = attempts.fail(address);
+        mayTry();
+        throw new Refused(401, `That code is not right. ${left === 1 ? '1 try' : `${left} tries`} left.`);
       }
+      attempts.succeed(address);
       response.setHeader('set-cookie', `__Host-session=${session(String(Date.now() + SESSION * 1000))}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION}`);
       return send(response, 200, {});
     }
@@ -198,7 +211,9 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
     for (const [name, value] of Object.entries(HEADERS)) response.setHeader(name, value);
     answer(request, response).catch((error: Error) => {
       if (!(error instanceof Refused)) console.error(error);
-      send(response, error instanceof Refused ? error.status : 500, { error: error instanceof Refused ? error.message : 'Something went wrong.' });
+      if (!(error instanceof Refused)) return send(response, 500, { error: 'Something went wrong.' });
+      if (error.wait && !response.headersSent) response.setHeader('retry-after', error.wait);
+      send(response, error.status, { error: error.message, wait: error.wait });
     });
   });
 }

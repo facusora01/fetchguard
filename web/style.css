@@ -26,6 +26,7 @@ h5 { font-size: 0.95rem; font-weight: 700; color: var(--guard); }
 button { font: inherit; font-weight: 700; min-height: 2.9rem; padding: 0 1.25rem; border: 2px solid var(--guard); border-radius: 4px; background: var(--guard); color: #fff; cursor: pointer; }
 button:hover { background: #2f4a6a; border-color: #2f4a6a; }
 button[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
+button:disabled { opacity: 0.6; cursor: not-allowed; }
 :focus-visible { outline: 3px solid #d08a1c; outline-offset: 3px; }
 
 .rail { position: sticky; top: 0; align-self: start; height: 100vh; min-height: 38rem; display: flex; flex-direction: column; padding: 1.75rem 2rem 0; background: #17303d; color: #fff8e8; overflow: hidden; }
