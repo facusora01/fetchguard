@@ -453,17 +453,18 @@ $('sheet').addEventListener('pointermove', (event) => {
 $('sheet').addEventListener('pointerleave', () => point(...resting));
 
 const MAX_FILE = 50 * 1024 * 1024;
-const MAX_DROPPED = 30; // as many as the server keeps to show their evidence
+const MANY = 30; // files; more than that takes a while and is easy to send by mistake
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Sends one file and waits for its Verdict. */
-async function check(file) {
+async function check({ name, open }) {
+  const file = await open();
   if (file.size > MAX_FILE) throw new Error('Files can have up to 50 MB.');
   let state;
   for (let tries = 1; !state; tries++) {
     try {
       if ((await call('/api/check')).busy) throw Object.assign(new Error('Other files are being checked. Try again in a moment.'), { status: 429 });
-      state = await call(`/api/check?name=${encodeURIComponent(file.name)}`, file);
+      state = await call(`/api/check?name=${encodeURIComponent(name)}`, file);
     } catch (error) {
       if (error.status !== 429 || tries === 60) throw error; // somebody else's file goes first
       await pause(3000);
@@ -483,10 +484,10 @@ async function check(file) {
 
 let line = Promise.resolve();
 let waiting = 0;
+const ended = { quarantined: 0, admitted: 0, unchecked: 0 };
 function checkAll(files) {
-  if (!files.length) return;
   $('results').hidden = false;
-  const progress = () => say($('progress'), waiting ? `Checking ${count(waiting, 'file')}. Each one usually takes less than a minute.` : 'Finished. Open a file to see why.');
+  const progress = () => say($('progress'), waiting ? `Checking ${count(waiting, 'file')}. Each one usually takes less than a minute.` : `Finished: ${ended.quarantined} stopped, ${ended.admitted} passed${ended.unchecked ? `, ${ended.unchecked} not checked` : ''}. Open a file to see why.`);
   for (const file of files) {
     const row = (verdict, reason) => make('div', 'row waiting', make('span', 'verdict', verdict), make('span', 'name', file.name), make('span', 'reason', reason));
     const item = make('li', '', row('Waiting', ''));
@@ -496,11 +497,14 @@ function checkAll(files) {
     line = line.then(async () => {
       item.replaceChildren(row('Checking', 'Reading it and trying it on a decoy AI'));
       try {
-        const done = documentRow(await check(file), false, CHECKED);
+        const state = await check(file);
+        const done = documentRow({ ...state, name: file.name }, false, CHECKED);
         done.firstElementChild.open = files.length === 1;
         item.replaceChildren(...done.childNodes);
+        ended[state.verdict]++;
       } catch (error) {
         if (error.status === 401) unlock(false);
+        ended.unchecked++;
         item.replaceChildren(row('Not checked', error.status || error.message.startsWith('Files') ? error.message : 'The connection was lost, or the file could not be opened. Send it again.'));
       }
       waiting--;
@@ -513,7 +517,7 @@ function checkAll(files) {
 
 if ($('check')) {
   $('file').addEventListener('change', () => {
-    checkAll([...$('file').files]);
+    checkAll([...$('file').files].map((file) => ({ name: file.name, open: async () => file })));
     $('file').value = ''; // so the same file can be sent again
   });
   // Anywhere on the page, or a file that misses the box would replace the page.
@@ -526,12 +530,11 @@ if ($('check')) {
     event.preventDefault();
     $('drop').classList.remove('over');
     if ($('check').hidden) return;
-    try {
-      checkAll(await filesIn(event.dataTransfer, MAX_DROPPED));
-    } catch (error) {
+    const files = await filesIn(event.dataTransfer);
+    if (!files.length) {
       $('results').hidden = false;
-      say($('progress'), error instanceof DOMException ? 'That folder could not be opened.' : error.message);
-    }
+      say($('progress'), 'There are no files to check in there.');
+    } else if (files.length <= MANY || confirm(`There are ${files.length} files in there. They are checked one by one, which can take a while, and each one costs money. Check them all?`)) checkAll(files);
   });
 }
 

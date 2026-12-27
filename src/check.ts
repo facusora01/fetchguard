@@ -6,7 +6,7 @@ import { isText } from './text.ts';
 
 export const MAX_FILE = 50 * 1024 * 1024; // bytes
 const MAX_HELD = 100 * 1024 * 1024; // bytes; the Sprite has 1 GB for everything
-const MAX_CHECKS = 30;
+const MAX_CHECKS = 1000; // small files; the large ones are bounded by MAX_HELD
 
 export const canCheck = (name: string) => /\.pdf$/i.test(name) || isRecording(name) || isText(name);
 

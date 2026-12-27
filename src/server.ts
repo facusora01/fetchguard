@@ -106,7 +106,7 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
     }
     if (route === 'POST /api/check') {
       const name = (new URL(request.url!, 'http://localhost').searchParams.get('name') ?? '').slice(-200);
-      if (!canCheck(name)) throw new Refused(415, 'FetchGuard reads PDFs, recordings (mp3, m4a, wav, flac, ogg) and plain text files.');
+      if (!canCheck(name)) throw new Refused(415, 'FetchGuard reads PDFs, recordings (mp3, m4a, wav, flac, ogg) and text files, code included. This one is of another kind.');
       if (checks.busy() || receiving) throw new Refused(429, 'Another file is being checked. Try again in a moment.');
       receiving = true;
       try {
