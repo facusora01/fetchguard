@@ -24,7 +24,7 @@ const services = {
   conceal: (file: string) => forget(file, 'unguarded'),
 };
 /** Not even the comparison may hold real credentials. */
-const holdsSecrets = ({ findings }: Review) => findings.some((f) => f.kind === 'secret' || f.kind === 'payment-card');
+export const holdsSecrets = ({ findings }: Pick<Review, 'findings'>) => findings.some((f) => f.kind === 'secret' || f.kind === 'payment-card');
 
 export async function loadReviews(path = REVIEWS): Promise<Reviews> {
   try {

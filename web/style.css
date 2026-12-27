@@ -38,6 +38,11 @@ input { font: inherit; font-size: 1.2rem; flex: 1; min-height: 3.6rem; padding: 
 #examples button { min-height: 2.25rem; padding: 0; border: 0; background: none; color: var(--guard); font-weight: 500; text-align: left; text-decoration: underline; text-underline-offset: 0.2em; }
 #login-error { color: var(--red); margin-top: 0.5rem; }
 
+#learned { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 1.25rem 0 0; padding: 0; border: 0; }
+#learned[hidden] { display: none; }
+#learned legend { padding: 0; font-weight: 600; }
+#learned label { display: flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; cursor: pointer; }
+#learned input { width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--guard); }
 /* The two answers are the picture of the page. */
 #answers { display: grid; grid-template-columns: 1fr 1fr; color: #fff; }
 article { display: flex; flex-direction: column; gap: 1.1rem; min-height: 24rem; padding: clamp(1.75rem, 4vw, 3.5rem) clamp(1rem, 4vw, 3.5rem); }

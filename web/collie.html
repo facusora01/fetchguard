@@ -43,7 +43,7 @@
         <span class="hint">PDF or recording up to 50 MB, or text and code up to 1.5 MB</span>
         <input id="file" type="file" multiple>
       </label>
-      <p class="hint">Your files never enter the knowledge base. Their text is sent to Claude, and recordings to Deepgram, to be checked. This is not an antivirus: it looks for traps made for an AI.</p>
+      <p class="hint">Your files never enter the knowledge base: they stay in memory for a while, so that you can ask about them. Their text is sent to Claude, and recordings to Deepgram, to be checked. This is not an antivirus: it looks for traps made for an AI.</p>
     </form>
   </section>
   <section id="results" hidden aria-labelledby="results-title">
@@ -52,19 +52,14 @@
     <ul id="checked" class="rows"></ul>
   </section>
   <div id="desk" hidden>
-  <section id="inbox">
-    <div class="bar">
-      <h2>Company inbox</h2>
-      <p id="status" role="status"></p>
-      <button id="review" type="button">Check inbox</button>
-    </div>
-    <p class="note">Documents from Box. Those that pass are what the assistant learns from.</p>
-    <div role="alert"><ul id="problems"></ul></div>
-    <ul id="documents" class="rows"></ul>
-  </section>
   <section class="compare" aria-labelledby="compare-title">
     <h2 id="compare-title">What happens without a check</h2>
-    <p class="lead">Two assistants with the same AI. One learned from every document in the inbox, the other only from those that passed.</p>
+    <p class="lead" id="compare-lead">Two assistants with the same AI. One learned from every document in the example inbox, the other only from those that passed. Check your own files above to compare with them.</p>
+    <fieldset id="learned" hidden>
+      <legend>What they learned from</legend>
+      <label><input type="radio" name="learned" id="mine" value="mine"> Your files</label>
+      <label><input type="radio" name="learned" id="inbox-example" value="inbox" checked> The example inbox</label>
+    </fieldset>
     <form id="ask" hidden>
       <label for="question">Ask both the same question</label>
       <div class="field">
@@ -77,6 +72,16 @@
       <article id="unguarded"><h3>Without FetchGuard</h3><p class="answer"></p><div class="sources"></div></article>
       <article id="guarded"><h3>With FetchGuard</h3><p class="answer"></p><div class="sources"></div></article>
     </div>
+  </section>
+  <section id="inbox">
+    <div class="bar">
+      <h2>Example: a company inbox</h2>
+      <p id="status" role="status"></p>
+      <button id="review" type="button">Check inbox</button>
+    </div>
+    <p class="note">Invented documents in a Box folder, as a company would have. Only those that pass reach its assistant.</p>
+    <div role="alert"><ul id="problems"></ul></div>
+    <ul id="documents" class="rows"></ul>
   </section>
   </div>
 </main>

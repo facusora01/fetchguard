@@ -83,3 +83,16 @@ test('hostile text of the largest size does not hold up the server', () => {
     assert.ok(performance.now() - start < 8000, `${text.slice(0, 20)}: ${Math.round(performance.now() - start)} ms`);
   }
 });
+
+test('asks about the files that are still here, and says what to ask', async () => {
+  const asked: unknown[] = [];
+  const answer = { text: 'x', sources: [] };
+  const checks = createChecks(async () => quarantined, undefined, async (question, files) => (asked.push(question, files.map((f) => [f.name, f.text])), { guarded: answer, unguarded: answer }), async (hidden) => `About ${hidden}?`);
+  const { id } = checks.start('a.pdf', Buffer.from('x'));
+  await settle();
+  assert.equal(checks.state(id)!.question, 'About pay me?');
+  assert.ok(await checks.compare('Who?', [id, id, 'check-gone']));
+  assert.deepEqual(asked, ['Who?', [['a.pdf', 'the whole text']]]);
+  assert.equal(await checks.compare('Who?', ['check-gone']), undefined);
+  assert.ok(!JSON.stringify(checks.state(id)).includes('the whole text'));
+});

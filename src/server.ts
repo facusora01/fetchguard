@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { compare, type Comparison } from './assistant.ts';
+import { compare, questionFor, type Comparison } from './assistant.ts';
 import { canCheck, createChecks, MAX_FILE } from './check.ts';
 import { isText, MAX_TEXT } from './text.ts';
 import { showEvidence, type Evidence, type Place } from './evidence.ts';
@@ -10,6 +10,7 @@ import { loadReviews, reviewInbox, type Progress, type Reviews } from './review.
 
 const PORT = 8080;
 const MAX_BODY = 4_096; // bytes
+const MAX_ASK = 64 * 1024; // bytes; a question about a folder names each of its files
 const IDLE = 15_000; // ms without receiving anything of a file
 const MAX_QUESTION = 300; // characters
 const MAX_ASKING = 2; // more would take the AI away from the reviews
@@ -52,7 +53,7 @@ const same = (one: string, other: string) => {
 type Services = { code: string; load?: () => Promise<Reviews>; review?: (progress: Progress) => Promise<unknown>; ask?: (question: string) => Promise<Comparison>; evidence?: (id: string, place: Place) => Promise<Evidence | undefined>; checks?: ReturnType<typeof createChecks> };
 
 /** The web page and what it needs. Everything but the page itself asks for the access code. */
-export function createApp({ code, load = loadReviews, review = reviewInbox, ask = compare, evidence = showEvidence, checks = createChecks() }: Services) {
+export function createApp({ code, load = loadReviews, review = reviewInbox, ask = compare, evidence = showEvidence, checks = createChecks(undefined, undefined, undefined, questionFor) }: Services) {
   const session = createHmac('sha256', code).update('session').digest('hex'); // still valid after a restart
   const status = { reviewed: false, running: false, inspecting: undefined as string | undefined, problems: [] as { name?: string; message: string }[] };
 
@@ -130,13 +131,17 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
       return send(response, 202, await state());
     }
     if (route === 'POST /api/ask') {
-      const { question } = await readBody(request);
+      const { question, files } = await readBody(request, MAX_ASK);
       if (typeof question !== 'string' || !question.trim()) throw new Refused(400, 'Write a question first.');
       if (question.length > MAX_QUESTION) throw new Refused(400, `Questions can have up to ${MAX_QUESTION} characters.`);
       if (asking >= MAX_ASKING) throw new Refused(429, 'Other people are asking right now. Try again in a moment.');
       asking++;
       try {
-        return send(response, 200, await ask(question.trim()));
+        if (files === undefined) return send(response, 200, await ask(question.trim()));
+        if (!Array.isArray(files) || !files.every((id) => typeof id === 'string')) throw new Refused(400, 'Those files are not right.');
+        const compared = await checks.compare(question.trim(), files);
+        if (!compared) throw new Refused(404, 'Those files are no longer here. Send them again.');
+        return send(response, 200, compared);
       } finally {
         asking--;
       }
@@ -158,11 +163,11 @@ function send(response: ServerResponse, status: number, body: object) {
   response.end(JSON.stringify(body));
 }
 
-async function readBody(request: IncomingMessage): Promise<Record<string, unknown>> {
+async function readBody(request: IncomingMessage, max = MAX_BODY): Promise<Record<string, unknown>> {
   let body = '';
   for await (const part of request.setEncoding('utf8')) {
     body += part;
-    if (body.length > MAX_BODY) throw new Refused(413, 'That is too long.');
+    if (body.length > max) throw new Refused(413, 'That is too long.');
   }
   try {
     return Object(JSON.parse(body)) as Record<string, unknown>;

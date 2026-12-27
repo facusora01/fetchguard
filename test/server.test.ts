@@ -181,3 +181,11 @@ test('refuses a file that is too large before reading it', async () => {
   assert.match(String(answer), /^HTTP\/1.1 413/);
   socket.destroy();
 });
+
+test('a question about files asks only about files that are here', async () => {
+  const cookie = await login();
+  for (const [files, status] of [['a', 400], [[1], 400], [['check-gone'], 404], [[], 404]] as const) {
+    assert.equal((await post('/api/ask', JSON.stringify({ question: 'Who?', files }), cookie)).status, status);
+  }
+  assert.deepEqual(asked, []); // never falls back to the inbox
+});

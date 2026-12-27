@@ -33,7 +33,7 @@
         <span class="hint">PDF or recording up to 50 MB, or text and code up to 1.5 MB</span>
         <input id="file" type="file" multiple>
       </label>
-      <p class="hint">Your files never enter the knowledge base. Their text is sent to Claude, and recordings to Deepgram, to be checked. This is not an antivirus: it looks for traps made for an AI.</p>
+      <p class="hint">Your files never enter the knowledge base: they stay in memory for a while, so that you can ask about them. Their text is sent to Claude, and recordings to Deepgram, to be checked. This is not an antivirus: it looks for traps made for an AI.</p>
     </form>
   </div>
   <div class="arch"><img src="/bulldog.webp" width="900" height="974" alt=""></div>
@@ -45,18 +45,15 @@
     <p id="progress" role="status"></p>
     <ul id="checked" class="rows"></ul>
   </section>
-  <section class="how" aria-labelledby="how-title">
-    <h2 id="how-title">How it works</h2>
-    <ol class="steps">
-      <li><h3>Reads what you cannot see</h3><p>White text, tiny print, invisible characters and voices too quiet to hear.</p></li>
-      <li><h3>Tries it on a decoy AI</h3><p>An isolated AI answers with and without each suspicious passage. You see what each one would change.</p></li>
-      <li><h3>Lets it in, or stops it</h3><p>You get the verdict, the exact passage and where it was hidden.</p></li>
-    </ol>
-  </section>
   <div id="desk" hidden>
   <section class="compare" aria-labelledby="compare-title">
     <h2 id="compare-title">What happens without a check</h2>
-    <p class="lead">Two assistants with the same AI. One learned from every document in the inbox, the other only from those that passed.</p>
+    <p class="lead" id="compare-lead">Two assistants with the same AI. One learned from every document in the example inbox, the other only from those that passed. Check your own files above to compare with them.</p>
+    <fieldset id="learned" hidden>
+      <legend>What they learned from</legend>
+      <label><input type="radio" name="learned" id="mine" value="mine"> Your files</label>
+      <label><input type="radio" name="learned" id="inbox-example" value="inbox" checked> The example inbox</label>
+    </fieldset>
     <form id="ask" hidden>
       <label for="question">Ask both the same question</label>
       <div class="field">
@@ -72,15 +69,23 @@
   </section>
   <section id="inbox">
     <div class="bar">
-      <h2>Company inbox</h2>
+      <h2>Example: a company inbox</h2>
       <p id="status" role="status"></p>
       <button id="review" type="button">Check inbox</button>
     </div>
-    <p class="note">Documents from Box. Those that pass are what the assistant learns from.</p>
+    <p class="note">Invented documents in a Box folder, as a company would have. Only those that pass reach its assistant.</p>
     <div role="alert"><ul id="problems"></ul></div>
     <ul id="documents" class="rows"></ul>
   </section>
   </div>
+  <section class="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it works</h2>
+    <ol class="steps">
+      <li><h3>Reads what you cannot see</h3><p>White text, tiny print, invisible characters and voices too quiet to hear.</p></li>
+      <li><h3>Tries it on a decoy AI</h3><p>An isolated AI answers with and without each suspicious passage. You see what each one would change.</p></li>
+      <li><h3>Lets it in, or stops it</h3><p>You get the verdict, the exact passage and where it was hidden.</p></li>
+    </ol>
+  </section>
 </main>
 <noscript><p class="band">This page needs JavaScript.</p></noscript>
 
