@@ -26,6 +26,7 @@ h5 { font-size: 0.95rem; font-weight: 700; color: var(--guard); }
 button { font: inherit; font-weight: 700; min-height: 2.9rem; padding: 0 1.25rem; border: 2px solid var(--guard); border-radius: 4px; background: var(--guard); color: #fff; cursor: pointer; }
 button:hover { background: #2f4a6a; border-color: #2f4a6a; }
 button[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
+button:disabled { opacity: 0.6; cursor: not-allowed; }
 :focus-visible { outline: 3px solid #d08a1c; outline-offset: 3px; }
 
 .rail { position: sticky; top: 0; align-self: start; height: 100vh; min-height: 38rem; display: flex; flex-direction: column; padding: 1.75rem 2rem 0; background: #17303d; color: #fff8e8; overflow: hidden; }
@@ -44,6 +45,7 @@ label { font-weight: 700; }
 input { font: inherit; font-size: 1.2rem; flex: 1; min-height: 3.6rem; padding: 0 1rem; border: 2px solid var(--guard); border-right: 0; border-radius: 4px 0 0 4px; background: var(--paper); color: inherit; }
 .field button { min-height: 3.6rem; border-radius: 0 4px 4px 0; padding: 0 1.75rem; }
 #login { max-width: 30rem; }
+#kept { margin-top: 0.75rem; }
 #login-error { color: var(--red); margin-top: 0.5rem; }
 .work .hint { margin-top: 0.75rem; max-width: 80ch; }
 #drop { display: grid; justify-items: center; align-content: center; gap: 0.7rem; min-height: 13.5rem; padding: 1.5rem; text-align: center; border: 2px dashed #7d90a3; border-radius: 10px; background: #f4f7f9; cursor: pointer; }

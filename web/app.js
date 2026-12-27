@@ -57,7 +57,8 @@ export async function call(path, body) {
   const file = body instanceof Blob;
   const response = await fetch(path, body && { method: 'POST', headers: { 'content-type': file ? 'application/octet-stream' : 'application/json' }, body: file ? body : JSON.stringify(body) });
   const answer = await response.json();
-  if (!response.ok) throw Object.assign(new Error(answer.error), { status: response.status });
+  if (response.status === 401) welcome(false); // the session ended, so the code is asked for again
+  if (!response.ok) throw Object.assign(new Error(answer.error), { status: response.status, wait: answer.wait });
   return answer;
 }
 
@@ -141,16 +142,19 @@ function documentRow({ id, name, verdict, findings, trials }, running, words = D
   return make('li', '', row);
 }
 
-/** Opens or closes everything that asks for the access code. */
-const unlock = (open) => {
-  $('login').hidden = open;
-  for (const id of ['desk', 'ask', 'check']) $(id).hidden = !open;
+let member = false; // whether this person gave the access code
+/** Shows the page, once it is known who is there. */
+const welcome = (code) => {
+  member = code;
+  $('login').hidden = code;
+  for (const id of ['check', 'own', 'review']) $(id).hidden = !code;
+  for (const id of ['desk', 'ask']) $(id).hidden = false;
 };
 
 let shown = '';
 let shownProblems = '[]';
 function show(state) {
-  unlock(true);
+  welcome(state.member);
   const { running, inspecting, problems, documents } = state;
   const stopped = documents.filter((d) => d.verdict === 'quarantined').length;
   $('review').setAttribute('aria-disabled', running); // unlike disabled, it keeps the keyboard where it was
@@ -194,14 +198,9 @@ async function follow(path, body) {
     }
     if (!state.reviewed) $('status').textContent = 'The review was cut short. Check the inbox again.';
   } catch (error) {
-    if (error.status === 401) {
-      unlock(false);
-      $('code').focus({ preventScroll: true });
-    } else {
-      unlock(true);
-      $('review').setAttribute('aria-disabled', false);
-      $('status').textContent = error.status ? error.message : 'The connection was lost. Check the inbox again.';
-    }
+    welcome(member);
+    $('review').setAttribute('aria-disabled', false);
+    $('status').textContent = error.status ? error.message : 'The connection was lost. Check the inbox again.';
   }
 }
 
@@ -213,9 +212,16 @@ async function login(code) {
     $('login-error').textContent = '';
     await open();
   } catch (error) {
-    $('login').hidden = false;
+    if (error.wait) return holdLogin(Date.now() + error.wait * 1000);
     $('login-error').textContent = error.status ? error.message : 'The connection was lost. Try again.';
   }
+}
+/** Too many wrong codes: nothing can be sent until then. */
+function holdLogin(until) {
+  const left = Math.ceil((until - Date.now()) / 60_000);
+  $('login').querySelector('button').disabled = left > 0;
+  say($('login-error'), left > 0 ? `Too many wrong codes. Try again in ${count(left, 'minute')}.` : '');
+  if (left > 0) setTimeout(holdLogin, 1000, until);
 }
 
 let library = [];
@@ -243,6 +249,7 @@ function learnFrom(source) {
   if ($('question').value === offered && (changed || !answered)) $('question').value = offered = examples[source][0];
   if (changed) {
     answered = false;
+    $('kept').hidden = true;
     for (const side of ['unguarded', 'guarded']) fill(side, []);
   }
   if (!answered) introduce();
@@ -285,12 +292,15 @@ async function ask(question) {
   answered = true;
   const source = learned;
   $('answers').className = 'busy';
+  $('kept').hidden = true;
   for (const side of ['unguarded', 'guarded']) fill(side, ['Reading its documents…']);
   try {
-    const { guarded, unguarded } = await call('/api/ask', { question, ...(source === 'mine' && { files: mine.map((d) => d.id) }) });
+    const { guarded, unguarded, at } = await call('/api/ask', { question, ...(source === 'mine' && { files: mine.map((d) => d.id) }) });
     if (learned !== source) return; // the answers are about something else by now
     fill('unguarded', written(unguarded.text, guarded.text), sourceLines(unguarded.sources));
     fill('guarded', written(guarded.text, unguarded.text), sourceLines(guarded.sources));
+    $('kept').hidden = !at;
+    if (at) $('kept').textContent = `Real answers, given on ${new Date(at).toLocaleDateString('en', { day: 'numeric', month: 'long' })} and kept so that everyone can see them.`;
   } catch (error) {
     if (learned !== source) return;
     const message = error.status ? error.message : 'The connection was lost. Ask again.';
@@ -359,7 +369,6 @@ function checkAll(files) {
         mine.push({ ...state, name: file.name });
         learnFrom(chosen ? learned : 'mine');
       } catch (error) {
-        if (error.status === 401) unlock(false);
         ended.unchecked++;
         item.replaceChildren(row('Not checked', error.status || error.message.startsWith('Files') ? error.message : 'The connection was lost, or the file could not be opened. Send it again.'));
       }
@@ -425,19 +434,10 @@ $('login').addEventListener('submit', (event) => {
   login($('code').value);
 });
 
-// A link can carry the code after the #, a part that browsers never send.
-function openLink() {
-  const code = new URLSearchParams(location.hash.slice(1)).get('code');
-  if (!code) return false;
-  history.replaceState(null, '', location.pathname);
-  login(code);
-  return true;
-}
-addEventListener('hashchange', openLink);
-if (!openLink()) open();
+open();
 // Nothing below is asked for until somebody comes near it. A part that is still locked does not count as near.
 near($('answers'), () => loadLamp().catch(() => {})); // if it fails, the click tries again
-near($('inbox'), review);
+near($('inbox'), () => member && review());
 
 // The greeting at the top of index.html, for whoever opens the console.
 console.log(document.doctype.nextSibling.data);
