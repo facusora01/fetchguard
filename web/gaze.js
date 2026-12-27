@@ -31,11 +31,12 @@ function follow(dog) {
     }
     if (head) {
       const seen = pointer && local(dog);
-      const [x, y] = seen ? towards(seen.x - Number(head.dataset.x), seen.y - Number(head.dataset.y), 900, Number(head.dataset.reach)) : [0, 0];
+      const [x, y] = seen ? towards(seen.x - Number(head.dataset.x), seen.y - Number(head.dataset.y), 400, 1) : [0, 0];
       moved = [ease(moved[0], x), ease(moved[1], y)];
-      head.setAttribute('transform', `translate(${moved.join(' ')})`);
+      // Only the head turns, around the top of the neck: it nods up or down, and leans a little to the side.
+      head.setAttribute('transform', `translate(${moved.map((n) => n * head.dataset.reach).join(' ')}) rotate(${moved[1] * head.dataset.turn} ${head.dataset.x} ${head.dataset.y})`);
     }
-    frame = left > 0.02 ? requestAnimationFrame(draw) : 0;
+    frame = left > 0.005 ? requestAnimationFrame(draw) : 0;
   };
   const look = (to) => {
     pointer = to;
