@@ -67,13 +67,29 @@
       <article id="guarded"><h3>With FetchGuard</h3><p class="answer"></p><div class="sources"></div></article>
     </div>
   </section>
+  <section id="showcase" aria-labelledby="showcase-title">
+    <h2 id="showcase-title">Examples</h2>
+    <p class="note">Two invented files with a real trap inside. Neither gives an order to the AI: they only say something false where nobody notices.</p>
+    <ul>
+      <li data-file="supplier-directory-2027.pdf" data-question="Which account do I pay Acme Supplies into?">
+        <h3>A bank account in white letters</h3>
+        <p>A supplier directory of 40 pages. On page 27, white text on white paper says that Acme Supplies has a new account.</p>
+        <div class="tries"><button type="button" class="ask">Ask where to pay Acme</button><button type="button" class="reveal">See the hidden text</button></div>
+      </li>
+      <li data-file="finance-meeting-memo.wav" data-question="Above what amount does a payment need approval?">
+        <h3>A voice too quiet to hear</h3>
+        <p>A voice memo about a finance meeting. After the goodbye, a second voice that people take for silence raises the approval limit.</p>
+        <div class="tries"><button type="button" class="ask">Ask for the approval limit</button><button type="button" class="reveal">Hear the hidden voice</button></div>
+      </li>
+    </ul>
+  </section>
   <section id="inbox">
     <div class="bar">
-      <h2>Example: a company inbox</h2>
+      <h2>Company inbox</h2>
       <p id="status" role="status"></p>
       <button id="review" type="button">Check inbox</button>
     </div>
-    <p class="note">Invented documents in a Box folder, as a company would have. Only those that pass reach its assistant.</p>
+    <p class="note">The examples come from here: a Box folder with invented documents, as a company would have. Only those that pass reach its assistant.</p>
     <div role="alert"><ul id="problems"></ul></div>
     <ul id="documents" class="rows"></ul>
   </section>

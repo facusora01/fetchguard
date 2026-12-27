@@ -153,6 +153,8 @@ function show(state) {
 
   const latest = JSON.stringify([documents, running && documents.some(isWaiting)]);
   library = documents;
+  // An example is only offered while its file is there and still shows its trap.
+  for (const card of document.querySelectorAll('#showcase li')) card.hidden = !hiddenIn(library.find((d) => d.name === card.dataset.file));
   if (!answered) introduce();
   if (latest === shown) return; // keeps what the reader has open and selected
   shown = latest;
@@ -596,6 +598,20 @@ $('examples').addEventListener('click', ({ target }) => {
 $('learned')?.addEventListener('change', ({ target }) => {
   chosen = true;
   learnFrom(target.value);
+});
+$('showcase')?.addEventListener('click', ({ target }) => {
+  const card = target.closest('button') && target.closest('li');
+  if (!card) return;
+  if (target.className === 'reveal') {
+    const document = library.find((d) => d.name === card.dataset.file);
+    return openLamp(document, hiddenIn(document));
+  }
+  if ($('answers').className === 'busy') return;
+  chosen = true;
+  learnFrom('inbox');
+  $('question').value = card.dataset.question;
+  ask(card.dataset.question);
+  document.querySelector('.compare').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 });
 $('review').addEventListener('click', () => $('review').ariaDisabled !== 'true' && review());
 $('login').addEventListener('submit', (event) => {
