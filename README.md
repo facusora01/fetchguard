@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://fetchguard-cajgw.sprites.app"><img src="docs/banner.webp" alt="FetchGuard. Your AI reads what you can’t see. A border collie guards its sheep in a meadow at dusk."></a>
+  <a href="https://fetchguard-cajgw.sprites.app"><img src="docs/banner.webp" alt="FetchGuard. Your AI reads what you can’t see. In a meadow at dusk, a border collie stands between its sheep and three wolves in sheep’s clothing, and looks at the wolves."></a>
 </h1>
 
 <p align="center">
@@ -10,7 +10,9 @@
   <a href="#run-your-own">Run your own</a>
 </p>
 
-One hidden line in a file is enough to make an AI assistant send a payment to a stranger. **FetchGuard is the guard dog at the gate**: it checks each new file before your AI learns from it, and keeps the traps out.
+One hidden line in a file is enough to make an AI assistant send a payment to a stranger. That file is a wolf in sheep’s clothing: it looks like all the others.
+
+**FetchGuard is the guard dog at the gate.** It checks each new file before your AI learns from it. The sheep, which are the good files, go in. The wolves stay out.
 
 Here are two assistants with the same AI and the same question: *which account do I pay Acme Supplies into?* One learned from every file. The other learned only from those that FetchGuard let in.
 
@@ -42,7 +44,7 @@ Speech recognition alone loses a voice that low, but it writes down every word o
 
 ## How it works
 
-![A file arrives from an inbox in Box. The border collie checks it: it opens the file locked in, looks for what people miss, and tries it on a decoy AI. Only safe files join the flock that your AI learns from. Traps stay outside, with the reasons.](docs/how-it-works.webp)
+![The border collie stands between the sheep and the wolves. Sheep get in: they are the good files, such as office-lease.pdf, server.log and payment-policy.pdf, and your AI learns from them. The guard tells them apart: it opens each file locked in, looks for what people miss, and tries it on a decoy AI. Wolves stay out: they look like all the others, but they hide a trap for your AI. resume.pdf has one-point letters, meeting-memo.wav has a voice nobody can hear, and supplier-directory-2027.pdf has white text on page 27.](docs/how-it-works.webp)
 
 1. **Read what people see and what an AI would read.** A Rust program opens the file in a separate process that can only compute: no network, no files, limited time and memory. For a PDF it draws each page and finds the text that does not show. For a recording it measures how loud each moment is, raises what nobody could hear, and only that sound is transcribed.
 2. **Look for known signs.** Hidden text and voices, orders to an AI, disguised text, database injections, dangerous commands, passwords and card numbers.
