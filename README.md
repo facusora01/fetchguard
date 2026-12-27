@@ -45,7 +45,7 @@ For the comparison, the page also asks an assistant that learned from every docu
 
 ### Check your own file
 
-At `/bulldog` and `/collie`, two candidate designs of the page, you can drop a file and see its verdict. It goes through the same inspection, but it never reaches the knowledge base or the disk: only the last files stay in memory, to show where their hidden text is. Besides PDFs and recordings, it takes plain text such as txt, csv, json and html, up to 1.5 MB.
+At `/bulldog` and `/collie`, two candidate designs of the page, you can drop files or a folder and see their verdicts. Each file goes through the same inspection, but it never reaches the knowledge base or the disk: only the last files stay in memory, to show where their hidden text is. Besides PDFs and recordings, it takes plain text such as txt, csv, json and html, up to 1.5 MB.
 
 ## How well it works
 
