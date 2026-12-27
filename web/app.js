@@ -1,3 +1,5 @@
+import { filesIn } from './dropped.js';
+
 // Everything a Document says is hostile: it is only ever added as text, never as HTML.
 const $ = (id) => document.getElementById(id);
 const make = (tag, className, ...children) => {
@@ -451,6 +453,7 @@ $('sheet').addEventListener('pointermove', (event) => {
 $('sheet').addEventListener('pointerleave', () => point(...resting));
 
 const MAX_FILE = 50 * 1024 * 1024;
+const MAX_DROPPED = 30; // as many as the server keeps to show their evidence
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Sends one file and waits for its Verdict. */
@@ -519,10 +522,16 @@ if ($('check')) {
     $('drop').classList.add('over');
   });
   addEventListener('dragleave', (event) => event.relatedTarget ?? $('drop').classList.remove('over'));
-  addEventListener('drop', (event) => {
+  addEventListener('drop', async (event) => {
     event.preventDefault();
     $('drop').classList.remove('over');
-    if (!$('check').hidden) checkAll([...event.dataTransfer.files]);
+    if ($('check').hidden) return;
+    try {
+      checkAll(await filesIn(event.dataTransfer, MAX_DROPPED));
+    } catch (error) {
+      $('results').hidden = false;
+      say($('progress'), error instanceof DOMException ? 'That folder could not be opened.' : error.message);
+    }
   });
 }
 
