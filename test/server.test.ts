@@ -15,6 +15,7 @@ const reviews: Reviews = { 7: { name: 'a.pdf', sha1: 'secret-sha', at: 'now', tr
 let app: ReturnType<typeof createApp>;
 let base: string;
 let started: number;
+let broke: boolean;
 let asked: string[];
 let pause: Promise<void> | undefined;
 let inspecting: Promise<void> | undefined;
@@ -24,11 +25,12 @@ beforeEach(async () => {
   [started, asked, pause] = [0, [], undefined];
   work = async () => {};
   inspecting = undefined;
+  broke = false;
   const checks = createChecks(
     async (bytes, name) => (await inspecting, { verdict: 'quarantined', findings: [{ kind: 'hidden-text', blocking: true, page: 1, evidence: `${name} ${bytes.length}`, why: '' }], trials: [], cost: 1, text: 'all of it' }),
     async () => ({ width: 2, height: 2, words: [], image: 'data:' }),
   );
-  app = createApp({ code: CODE, checks, evidence: async (id, place) => (id === '7' && (('page' in place && place.page === 2) || ('second' in place && place.second === 62.4)) ? { width: 1, height: 1, words: [], image: 'data:' } : undefined), ask: async (question) => (asked.push(question), await pause, { guarded: { text: 'right', sources: [] }, unguarded: { text: 'wrong', sources: [] } }), load: async () => reviews, review: (progress) => (started++, work(progress)) });
+  app = createApp({ code: CODE, checks, spent: () => broke, evidence: async (id, place) => (id === '7' && (('page' in place && place.page === 2) || ('second' in place && place.second === 62.4)) ? { width: 1, height: 1, words: [], image: 'data:' } : undefined), ask: async (question) => (asked.push(question), await pause, { guarded: { text: 'right', sources: [] }, unguarded: { text: 'wrong', sources: [] } }), load: async () => reviews, review: (progress) => (started++, work(progress)) });
   await once(app.listen(0, '127.0.0.1'), 'listening');
   base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
 });
@@ -103,6 +105,16 @@ test('another site cannot start a review', async () => {
   const response = await fetch(`${base}/api/review`, { method: 'POST', headers: { cookie, 'sec-fetch-site': 'same-site' } });
   assert.equal(response.status, 403);
   assert.equal(started, 0);
+});
+
+test('starts nothing that costs money once the limit of the day is reached', async () => {
+  const cookie = await login();
+  broke = true;
+  for (const path of ['/api/review', '/api/ask', '/api/check?name=a.pdf']) assert.equal((await post(path, '{"question":"which?"}', cookie)).status, 503, path);
+  assert.equal((await fetch(`${base}/api/check`, { headers: { cookie } })).status, 503); // before sending a file in vain
+  assert.equal((await fetch(`${base}/api/evidence?id=7&page=2`, { headers: { cookie } })).status, 200);
+  assert.equal((await state(cookie)).documents.length, 1);
+  assert.deepEqual([started, asked], [0, []]);
 });
 
 test('survives a request cut halfway', async () => {
