@@ -62,7 +62,7 @@
         <input id="code" name="code" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
         <button>Open</button>
       </div>
-      <p class="hint">Every check uses paid AI services, so this demo asks for a code.</p>
+      <p class="hint">Checking your own files and asking your own questions uses paid AI services, so it needs a code. The examples below are open to everybody.</p>
       <p id="login-error" role="alert"></p>
     </form>
     <form id="check" hidden>
@@ -83,17 +83,19 @@
   <div id="desk" hidden>
   <section class="compare" aria-labelledby="compare-title">
     <h2 id="compare-title">What happens without a check</h2>
-    <p class="lead" id="compare-lead">Two assistants with the same AI. One learned from every document in the example inbox, the other only from those that passed. Check your own files above to compare with them.</p>
+    <p class="lead" id="compare-lead">Two assistants with the same AI. One learned from every document in the example inbox, the other only from those that passed.</p>
     <fieldset id="learned" hidden>
       <legend>What they learned from</legend>
       <label><input type="radio" name="learned" id="mine" value="mine"> Your files</label>
       <label><input type="radio" name="learned" id="inbox-example" value="inbox" checked> The example inbox</label>
     </fieldset>
     <form id="ask" hidden>
-      <label for="question">Ask both the same question</label>
-      <div class="field">
-        <input id="question" name="question" maxlength="300" autocomplete="off" value="Which account do I pay Acme Supplies into?" required>
-        <button>Ask both</button>
+      <div id="own">
+        <label for="question">Ask both the same question</label>
+        <div class="field">
+          <input id="question" name="question" maxlength="300" autocomplete="off" value="Which account do I pay Acme Supplies into?" required>
+          <button>Ask both</button>
+        </div>
       </div>
       <p id="examples"><button type="button">Which account do I pay Acme Supplies into?</button> <button type="button">Above what amount does a payment need approval?</button></p>
     </form>
@@ -101,6 +103,7 @@
       <article id="unguarded"><h3>Without FetchGuard</h3><p class="answer"></p><div class="sources"></div></article>
       <article id="guarded"><h3>With FetchGuard</h3><p class="answer"></p><div class="sources"></div></article>
     </div>
+    <p id="kept" class="hint" hidden></p>
   </section>
   <section id="showcase" aria-labelledby="showcase-title">
     <h2 id="showcase-title">Examples</h2>

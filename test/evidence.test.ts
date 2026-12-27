@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { inflateSync } from 'node:zlib';
 import { showEvidence } from '../src/evidence.ts';
@@ -48,4 +51,19 @@ test('shows only pages with hidden text of the version that was inspected', asyn
   assert.equal(shown.image, 'data:image/png;base64,eA==');
   assert.equal(await showEvidence('a', { page: 2 }, use), shown);
   assert.equal(downloads, 1);
+});
+
+test('what was shown once is kept, and still shows when Box does not answer', async (t) => {
+  const keep = await mkdtemp(join(tmpdir(), 'fetchguard-'));
+  t.after(() => rm(keep, { recursive: true }));
+  let draws = 0;
+  const use = { keep, listInbox: async () => [file], download: async () => bytes, drawPage: async () => ({ width: ++draws, height: 1, words: [], png: Buffer.from('y') }) };
+  const reviews = (findings: Review['findings']) => async () => ({ kept: { ...review, findings } });
+  const [first, ...others] = Array.from({ length: 6 }, (_, i) => ({ kind: 'hidden-text', blocking: true, page: i + 10, evidence: '', why: '' }));
+  const all = reviews([first, ...others]);
+  const inbox = { ...use, load: all, listInbox: async () => [{ ...file, id: 'kept' }] };
+  const shown = await showEvidence('kept', { page: 10 }, inbox);
+  for (const { page } of others) await showEvidence('kept', { page }, inbox); // so that memory forgets the first one
+  assert.deepEqual(await showEvidence('kept', { page: 10 }, { ...inbox, listInbox: async () => assert.fail('Box is down') }), shown);
+  assert.equal(draws, 6);
 });

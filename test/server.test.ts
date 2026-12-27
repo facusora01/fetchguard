@@ -7,6 +7,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { brotliDecompressSync } from 'node:zlib';
 import { createChecks } from '../src/check.ts';
 import type { Progress, Reviews } from '../src/review.ts';
+import { QUESTIONS } from '../src/examples.ts';
 import { createApp } from '../src/server.ts';
 
 const CODE = 'correct-horse';
@@ -16,6 +17,7 @@ let app: ReturnType<typeof createApp>;
 let base: string;
 let started: number;
 let broke: boolean;
+let kept: boolean;
 let asked: string[];
 let pause: Promise<void> | undefined;
 let inspecting: Promise<void> | undefined;
@@ -25,12 +27,14 @@ beforeEach(async () => {
   [started, asked, pause] = [0, [], undefined];
   work = async () => {};
   inspecting = undefined;
-  broke = false;
+  broke = kept = false;
   const checks = createChecks(
     async (bytes, name) => (await inspecting, { verdict: 'quarantined', findings: [{ kind: 'hidden-text', blocking: true, page: 1, evidence: `${name} ${bytes.length}`, why: '' }], trials: [], cost: 1, text: 'all of it' }),
     async () => ({ width: 2, height: 2, words: [], image: 'data:' }),
   );
-  app = createApp({ code: CODE, checks, spent: () => broke, evidence: async (id, place) => (id === '7' && (('page' in place && place.page === 2) || ('second' in place && place.second === 62.4)) ? { width: 1, height: 1, words: [], image: 'data:' } : undefined), ask: async (question) => (asked.push(question), await pause, { guarded: { text: 'right', sources: [] }, unguarded: { text: 'wrong', sources: [] } }), load: async () => reviews, review: (progress) => (started++, work(progress)) });
+  const answers = async (question: string) => (asked.push(question), await pause, { guarded: { text: 'right', sources: [] }, unguarded: { text: 'wrong', sources: [] } });
+  const examples = { ask: answers, find: async (question: string) => (kept && question === QUESTIONS[0] ? { guarded: { text: 'kept', sources: [] }, unguarded: { text: '', sources: [] }, at: 'before' } : undefined) };
+  app = createApp({ code: CODE, checks, spent: () => broke, examples, evidence: async (id, place) => (id === '7' && (('page' in place && place.page === 2) || ('second' in place && place.second === 62.4)) ? { width: 1, height: 1, words: [], image: 'data:' } : undefined), load: async () => reviews, review: (progress) => (started++, work(progress)) });
   await once(app.listen(0, '127.0.0.1'), 'listening');
   base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
 });
@@ -43,17 +47,31 @@ const post = (path: string, body: string, cookie = '') => fetch(base + path, { m
 const login = async () => (await post('/api/login', JSON.stringify({ code: CODE }))).headers.get('set-cookie')!.split(';')[0];
 const state = async (cookie: string) => (await fetch(`${base}/api/state`, { headers: { cookie } })).json() as Promise<Record<string, any>>;
 
-test('without the code there is a page but no data and no work', async () => {
-  assert.match(await (await fetch(base)).text(), /FetchGuard/);
+test('without the code there are only the examples', async () => {
+  work = async (progress) => progress('b.pdf', new Error('Box is down'));
+  assert.equal((await post('/api/review', '{}', await login())).status, 202);
   for (const cookie of ['', '__Host-session=', '__Host-session=guess', `__Host-session=${CODE}`]) {
-    assert.equal((await fetch(`${base}/api/state`, { headers: { cookie } })).status, 401);
-    assert.equal((await post('/api/review', '{}', cookie)).status, 401);
-    assert.equal((await post('/api/ask', '{"question":"which?"}', cookie)).status, 401);
-    assert.equal((await post('/api/check?name=a.pdf', 'x', cookie)).status, 401);
-    assert.equal((await fetch(`${base}/api/check?id=x`, { headers: { cookie } })).status, 401);
-    assert.equal((await fetch(`${base}/api/evidence?id=7&page=2`, { headers: { cookie } })).status, 401);
+    const seen = await state(cookie);
+    assert.deepEqual([seen.member, seen.problems, seen.documents.length], [false, [], 1]);
+    assert.equal((await fetch(`${base}/api/evidence?id=7&page=2`, { headers: { cookie } })).status, 200);
+    for (const path of ['/api/review', '/api/check?name=a.txt']) assert.equal((await post(path, '{}', cookie)).status, 401, path);
+    for (const path of ['/api/check', '/api/check?id=x']) assert.equal((await fetch(base + path, { headers: { cookie } })).status, 401, path);
+    for (const body of [{ question: 'which?' }, { question: QUESTIONS[0], files: [] }]) assert.equal((await post('/api/ask', JSON.stringify(body), cookie)).status, 401);
   }
-  assert.deepEqual([started, asked], [0, []]);
+  assert.deepEqual([started, asked], [1, []]);
+});
+
+test('an example is asked once and then kept, also when the money of the day is spent', async () => {
+  const example = JSON.stringify({ question: QUESTIONS[0] });
+  const answer = async (cookie = '') => ((await (await post('/api/ask', example, cookie)).json()) as any).guarded?.text;
+  const cookie = await login();
+  assert.equal(await answer(), 'right');
+  kept = true;
+  assert.deepEqual([await answer(), await answer(cookie)], ['kept', 'right']); // with the code it is asked now
+  broke = true;
+  assert.deepEqual([await answer(), await answer(cookie)], ['kept', 'kept']);
+  kept = false;
+  assert.equal((await post('/api/ask', example)).status, 503);
 });
 
 test('refuses a wrong code and malformed requests', async () => {
@@ -72,12 +90,12 @@ test('the cookie cannot be read by scripts or sent from other sites', async () =
 
 test('a session ends on the server too, and its end cannot be changed', async () => {
   const signed = (ends: string) => `__Host-session=${ends}.${createHmac('sha256', CODE).update(`session ${ends}`).digest('hex')}`;
-  const status = async (cookie: string) => (await fetch(`${base}/api/state`, { headers: { cookie } })).status;
+  const member = async (cookie: string) => (await state(cookie)).member;
   const cookie = await login();
-  assert.equal(await status(cookie), 200);
-  assert.equal(await status(signed(String(Date.now() + 1000))), 200); // so the next ones fail for their date alone
-  for (const ends of [String(Date.now() - 1), '', 'never']) assert.equal(await status(signed(ends)), 401, ends);
-  assert.equal(await status(cookie.replace(/=\d+/, `=${Date.now() + 9e12}`)), 401);
+  assert.equal(await member(cookie), true);
+  assert.equal(await member(signed(String(Date.now() + 1000))), true); // so the next ones fail for their date alone
+  for (const ends of [String(Date.now() - 1), '', 'never']) assert.equal(await member(signed(ends)), false, ends);
+  assert.equal(await member(cookie.replace(/=\d+/, `=${Date.now() + 9e12}`)), false);
 });
 
 test('the page is sent compressed, and only once', async () => {

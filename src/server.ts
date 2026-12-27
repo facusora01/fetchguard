@@ -9,7 +9,8 @@ import { MAX_FILE } from './box.ts';
 import { overBudget } from './budget.ts';
 import { canCheck, createChecks } from './check.ts';
 import { isText, MAX_TEXT } from './text.ts';
-import { showEvidence, type Evidence, type Place } from './evidence.ts';
+import { showInboxEvidence, type Evidence, type Place } from './evidence.ts';
+import { createExamples, QUESTIONS } from './examples.ts';
 import { loadReviews, reviewInbox, type Progress, type Reviews } from './review.ts';
 
 const PORT = 8080;
@@ -71,10 +72,10 @@ const same = (one: string, other: string) => {
   return timingSafeEqual(hash(one), hash(other));
 };
 
-type Services = { code: string; load?: () => Promise<Reviews>; review?: (progress: Progress) => Promise<unknown>; ask?: (question: string) => Promise<Comparison>; evidence?: (id: string, place: Place) => Promise<Evidence | undefined>; checks?: ReturnType<typeof createChecks>; spent?: () => boolean };
+type Services = { code: string; load?: () => Promise<Reviews>; review?: (progress: Progress) => Promise<unknown>; ask?: (question: string) => Promise<Comparison>; evidence?: (id: string, place: Place) => Promise<Evidence | undefined>; checks?: ReturnType<typeof createChecks>; spent?: () => boolean; examples?: ReturnType<typeof createExamples> };
 
-/** The web page and what it needs. Everything but the page itself asks for the access code. */
-export function createApp({ code, load = loadReviews, review = reviewInbox, ask = compare, evidence = showEvidence, checks = createChecks(undefined, undefined, undefined, questionFor), spent = overBudget }: Services) {
+/** The web page and what it needs. Anybody can see the examples; whatever else costs money asks for the access code. */
+export function createApp({ code, load = loadReviews, review = reviewInbox, ask = compare, evidence = showInboxEvidence, checks = createChecks(undefined, undefined, undefined, questionFor), spent = overBudget, examples = createExamples(ask, load) }: Services) {
   /** A session says when it ends, and is still valid after a restart. A new access code ends them all. */
   const session = (ends: string) => `${ends}.${createHmac('sha256', code).update(`session ${ends}`).digest('hex')}`;
   const status = { reviewed: false, running: false, inspecting: undefined as string | undefined, problems: [] as { name?: string; message: string }[] };
@@ -96,8 +97,10 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
     }
   };
 
-  const state = async () => ({
+  const state = async (member: boolean) => ({
     ...status,
+    member,
+    problems: member ? status.problems : [],
     documents: Object.entries(await load()).map(([id, { name, verdict, findings, trials, at, exposed }]) => ({ id, name, verdict, findings, trials, at, exposed })),
   });
 
@@ -124,10 +127,11 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
     }
     const cookie = /(?:^|;\s*)__Host-session=([^;]*)/.exec(request.headers.cookie ?? '')?.[1] ?? '';
     const [ends] = cookie.split('.');
-    if (!same(cookie, session(ends)) || !(Number(ends) > Date.now())) throw new Refused(401, 'Enter the access code first.');
-    const free = route === 'GET /api/state' || route === 'GET /api/evidence' || (route === 'GET /api/check' && query.has('id'));
-    if (!free && spent()) throw new Refused(503, 'This demo reached its spending limit for today. Try again tomorrow.');
-    if (route === 'GET /api/state') return send(response, 200, await state());
+    const member = same(cookie, session(ends)) && Number(ends) > Date.now();
+    const afford = () => {
+      if (spent()) throw new Refused(503, 'This demo reached its spending limit for today. Try again tomorrow.');
+    };
+    if (route === 'GET /api/state') return send(response, 200, await state(member));
     if (route === 'GET /api/evidence') {
       const id = query.get('id') ?? '';
       const place = query.has('second') ? { second: Number(query.get('second')) } : { page: Number(query.get('page')) };
@@ -135,7 +139,9 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
       if (!found) throw new Refused(404, 'That document is no longer here as it was inspected.');
       return send(response, 200, found);
     }
+    if (!member && route !== 'POST /api/ask') throw new Refused(401, 'Enter the access code first.');
     if (route === 'POST /api/check') {
+      afford();
       const name = (query.get('name') ?? '').slice(-200);
       if (!canCheck(name)) throw new Refused(415, 'FetchGuard reads PDFs, recordings (mp3, m4a, wav, flac, ogg) and text files, code included. This one is of another kind.');
       if (checks.busy() || receiving) throw new Refused(429, 'Another file is being checked. Try again in a moment.');
@@ -151,23 +157,32 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
     }
     if (route === 'GET /api/check') {
       const id = query.get('id');
-      if (id === null) return send(response, 200, { busy: checks.busy() || receiving }); // to not send a file in vain
+      if (id === null) {
+        afford(); // to not send a file in vain
+        return send(response, 200, { busy: checks.busy() || receiving });
+      }
       const check = checks.state(id);
       if (!check) throw new Refused(404, 'That check was lost. Send the file again.');
       return send(response, 200, check);
     }
     if (route === 'POST /api/review') {
+      afford();
       void start();
-      return send(response, 202, await state());
+      return send(response, 202, await state(member));
     }
     if (route === 'POST /api/ask') {
       const { question, files } = await readBody(request, MAX_ASK);
       if (typeof question !== 'string' || !question.trim()) throw new Refused(400, 'Write a question first.');
       if (question.length > MAX_QUESTION) throw new Refused(400, `Questions can have up to ${MAX_QUESTION} characters.`);
+      // The first visitor to ask an example pays for its answer, which is then kept for the others.
+      if (!member && (files !== undefined || !QUESTIONS.includes(question.trim()))) throw new Refused(401, 'Enter the access code to ask your own questions.');
+      const kept = files === undefined ? await examples.find(question.trim()) : undefined;
+      if (kept && (!member || spent())) return send(response, 200, kept);
+      afford();
       if (asking >= MAX_ASKING) throw new Refused(429, 'Other people are asking right now. Try again in a moment.');
       asking++;
       try {
-        if (files === undefined) return send(response, 200, await ask(question.trim()));
+        if (files === undefined) return send(response, 200, await examples.ask(question.trim()));
         if (!Array.isArray(files) || !files.every((id) => typeof id === 'string')) throw new Refused(400, 'Those files are not right.');
         const compared = await checks.compare(question.trim(), files);
         if (!compared) throw new Refused(404, 'Those files are no longer here. Send them again.');
