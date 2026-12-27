@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import { get } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { afterEach, beforeEach, test } from 'node:test';
@@ -46,6 +47,13 @@ afterEach(() => {
 const post = (path: string, body: string, cookie = '') => fetch(base + path, { method: 'POST', body, headers: { cookie } });
 const login = async () => (await post('/api/login', JSON.stringify({ code: CODE }))).headers.get('set-cookie')!.split(';')[0];
 const state = async (cookie: string) => (await fetch(`${base}/api/state`, { headers: { cookie } })).json() as Promise<Record<string, any>>;
+
+test('the links of the README lead to parts of the page that exist', async () => {
+  const [readme, page] = await Promise.all(['../README.md', '../web/index.html'].map((file) => readFile(new URL(file, import.meta.url), 'utf8')));
+  const parts = [...readme.matchAll(/sprites\.app\/#([\w-]+)/g)].map(([, id]) => id);
+  assert.ok(parts.length);
+  for (const id of parts) assert.ok(page.includes(`id="${id}"`), id);
+});
 
 test('without the code there are only the examples', async () => {
   work = async (progress) => progress('b.pdf', new Error('Box is down'));

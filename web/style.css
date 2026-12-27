@@ -81,6 +81,7 @@ article button:hover { background: #ffe5de; border-color: #ffe5de; }
 #showcase ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; margin-top: 1.25rem; }
 #showcase li { display: flex; flex-direction: column; gap: 0.5rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: 6px; }
 #showcase li p { color: var(--soft); }
+#showcase { scroll-margin-top: 1.75rem; }
 #showcase .note { max-width: 65ch; margin-top: 0.5rem; }
 .tries { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: auto; padding-top: 0.75rem; }
 .tries .reveal { background: none; color: var(--guard); }

@@ -143,12 +143,21 @@ function documentRow({ id, name, verdict, findings, trials }, running, words = D
 }
 
 let member = false; // whether this person gave the access code
+let arrived = false;
+const work = document.querySelector('.work');
 /** Shows the page, once it is known who is there. */
 const welcome = (code) => {
   member = code;
+  // A visitor finds the examples, which are open, before the access code. A session that ends later moves nothing.
+  if (code) {
+    if (work !== $('results').previousElementSibling) $('results').before(work);
+  } else if (!arrived) $('showcase').after(work);
   $('login').hidden = code;
   for (const id of ['check', 'own', 'review']) $(id).hidden = !code;
   for (const id of ['desk', 'ask']) $(id).hidden = false;
+  // The browser could not follow a link to a part that was still hidden.
+  if (!arrived && location.hash === '#showcase') $('showcase').scrollIntoView();
+  arrived = true;
 };
 
 let shown = '';
@@ -211,6 +220,7 @@ async function login(code) {
     await call('/api/login', { code });
     $('login-error').textContent = '';
     await open();
+    if (member) goTo(work);
   } catch (error) {
     if (error.wait) return holdLogin(Date.now() + error.wait * 1000);
     $('login-error').textContent = error.status ? error.message : 'The connection was lost. Try again.';
