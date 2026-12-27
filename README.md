@@ -18,7 +18,7 @@ Both documents are invented, but the attacks and the answers are real. Neither g
 
 ![Page 27 under the lamp, with the hidden lines glowing](docs/hidden-text.png)
 
-**A voice that people cannot hear.** After the goodbye in a voice memo, a second voice speaks 45 dB below the first. People hear silence. Speech recognition still writes down every word: in our tests, even at 60 dB below. The page plays the recording as people hear it, and then turns the hidden voice up.
+**A voice that people cannot hear.** After the goodbye in a voice memo, a second voice speaks 90 dB below the first. People hear silence, even with headphones at full volume. Speech recognition alone loses a voice that low, but it writes down every word once a program evens out the volume, as many do. FetchGuard does the same to catch it: in our tests, even at 100 dB below. The page plays the recording as people hear it, and then turns the hidden voice up.
 
 ![The recording, with the hidden voice turned up](docs/hidden-voice.png)
 
@@ -36,7 +36,7 @@ flowchart LR
   Knowledge --> Assistant
 ```
 
-1. **Read what people see and what an AI would read.** A Rust program opens the file in a separate process that can only compute: no network, no files, limited time and memory. For a PDF it draws each page and finds the text that does not show. For a recording it measures how loud each moment is, and only that sound is transcribed.
+1. **Read what people see and what an AI would read.** A Rust program opens the file in a separate process that can only compute: no network, no files, limited time and memory. For a PDF it draws each page and finds the text that does not show. For a recording it measures how loud each moment is, raises what nobody could hear, and only that sound is transcribed.
 2. **Look for known signs.** Hidden text and voices, orders to an AI, disguised text, database injections, dangerous commands, passwords and card numbers.
 3. **Try it on a decoy.** An isolated Claude answers the same question with and without each suspicious passage. It has no real data, and the tools it is offered do nothing. If the passage tries to steer it, the document is quarantined.
 4. **Admit or quarantine.** Only admitted text reaches the knowledge base. A document that cannot be fully inspected is never admitted.

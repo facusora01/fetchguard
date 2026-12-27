@@ -85,16 +85,16 @@ export async function openLamp({ id, name }, { page, second, evidence }) {
 
 let tape; // the recording under the lamp
 /** Draws a recording as loud as people hear it, so a hidden voice looks like silence. */
-function load({ rate, levels, loudest, start, end, sound }) {
+function load({ rate, levels, loudest, raised, start, end, sound }) {
   const bytes = Uint8Array.from(atob(sound), (c) => c.charCodeAt(0));
-  const samples = Float32Array.from(new Int16Array(bytes.buffer), (sample) => sample / 32768);
+  const samples = Float32Array.from(new Int16Array(bytes.buffer), (sample, i) => sample / 32768 / 10 ** ((raised[Math.floor((i / rate) * 200)] ?? 0) / 20)); // as faint as it is in the file
   const seconds = samples.length / rate;
   const each = seconds / levels.length;
   const inside = levels.map((_, i) => i * each >= start - each && i * each < end);
   const voice = levels.filter((_, i) => inside[i]).toSorted((a, b) => b - a);
   const raise = 10 ** ((loudest - (voice[voice.length >> 2] ?? loudest)) / 20);
   // Taken from the sound itself, so that it is never played louder than an ordinary voice.
-  const peak = samples.slice(Math.floor(start * rate), Math.ceil(end * rate)).reduce((most, sample) => Math.max(most, Math.abs(sample)), 1e-3);
+  const peak = samples.slice(Math.floor(start * rate), Math.ceil(end * rate)).reduce((most, sample) => Math.max(most, Math.abs(sample)), 1e-8);
   const boost = Math.max(0.5 / peak, 1);
   const picture = drawing('svg', { viewBox: `0 0 ${levels.length} 100`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
   const bar = (i, height, className) => picture.append(drawing('rect', { x: i + 0.15, y: 50 - height / 2, width: 0.7, height, class: className }));

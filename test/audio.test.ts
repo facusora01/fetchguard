@@ -77,6 +77,7 @@ test('reads and cuts a recording without letting it do anything else', async () 
   assert.deepEqual([sound.rate, sound.levels.length, sound.samples.length], [16000, 600, 960000]);
   assert.ok(sound.levels[300] < sound.loudest - 45);
   const clip = await cutClip(wav, 12.5, 14);
+  assert.equal(clip.raised.length, 12 * 200);
   assert.deepEqual([clip.start, clip.end, clip.levels.length, Buffer.from(clip.sound, 'base64').length], [5.5, 7, 12 * 20, 12 * 32000]);
   await assert.rejects(readSound(Buffer.from('MZ this is a program')), /unreadable recording/);
 });
