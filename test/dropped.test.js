@@ -12,18 +12,28 @@ const folder = (name, ...children) => ({
     return { readEntries: (resolve) => resolve(left.splice(0, 2)) };
   },
 });
-const drop = (...entries) => ({ files: entries.map(({ name }) => ({ name })), items: entries.map((entry) => ({ kind: 'file', webkitGetAsEntry: () => entry })) });
-const names = async (...entries) => (await filesIn(drop(...entries), 5)).map((f) => f.name);
+const locked = (name) => ({ name, isDirectory: true, createReader: () => ({ readEntries: (_, reject) => reject(new Error('locked')) }) });
+const drop = (...entries) => filesIn({ items: entries.map((entry) => ({ kind: 'file', webkitGetAsEntry: () => entry, getAsFile: () => ({ name: entry.name }) })) });
+const names = async (...entries) => (await drop(...entries)).map((f) => f.name);
 
-test('opens folders, whatever their depth, and lists them in full', async () => {
-  assert.deepEqual(await names(folder('samples', file('c.md'), file('a.md'), folder('b', file('b.pdf')), file('.DS_Store')), file('z.txt')), ['a.md', 'b.pdf', 'c.md', 'z.txt']);
+test('opens every folder inside, whatever its depth, and tells files of the same name apart', async () => {
+  const deep = folder('one', folder('two', folder('three', file('SKILL.md'))), file('SKILL.md'));
+  assert.deepEqual(await names(folder('skills', file('c.md'), file('a.md'), deep, file('b.md')), file('z.txt')), [
+    'skills/a.md', 'skills/b.md', 'skills/c.md', 'skills/one/SKILL.md', 'skills/one/two/three/SKILL.md', 'z.txt',
+  ]);
 });
 
-test('loose files are taken as they come', async () => {
-  assert.deepEqual(await names(file('b.md'), file('a.md')), ['b.md', 'a.md']);
+test('hidden files count, and what belongs to the system does not', async () => {
+  assert.deepEqual(await names(folder('a', folder('.claude', file('x.md')), file('.env'), folder('.git', file('HEAD')), file('.DS_Store'))), ['a/.claude/x.md', 'a/.env']);
 });
 
-test('refuses folders that are empty or too full', async () => {
-  await assert.rejects(names(folder('empty')), /no files/);
-  await assert.rejects(names(folder('full', ...'abcdef'.split('').map(file))), /more than 5 files/);
+test('a large folder is listed in full', async () => {
+  assert.equal((await names(folder('a', ...Array.from({ length: 501 }, (_, i) => file(`${i}.md`))))).length, 501);
+});
+
+test('a folder that cannot be listed is not missed in silence', async () => {
+  const files = await drop(folder('a', locked('b'), file('c.md')));
+  assert.deepEqual(files.map((f) => f.name), ['a/b/', 'a/c.md']);
+  await assert.rejects(files[0].open(), /locked/);
+  assert.deepEqual(await files[1].open(), { name: 'c.md' });
 });

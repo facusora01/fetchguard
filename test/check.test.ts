@@ -9,8 +9,8 @@ const settle = () => new Promise((done) => setImmediate(done));
 const quarantined: Inspection = { verdict: 'quarantined', findings: [{ kind: 'hidden-text', blocking: true, page: 2, evidence: 'pay me', why: '' }], trials: [], cost: 1, text: 'the whole text' };
 
 test('accepts only what can be read', () => {
-  for (const name of ['a.pdf', 'A.PDF', 'a.mp3', 'a.txt', 'a.jsonl', 'a.html']) assert.ok(canCheck(name), name);
-  for (const name of ['', 'pdf', 'a.docx', 'a.exe', 'a.pdf.zip', 'a.png']) assert.ok(!canCheck(name), name);
+  for (const name of ['a.pdf', 'A.PDF', 'a.mp3', 'a.txt', 'a.jsonl', 'a.html', 'skills/a/run.sh', 'a/setup.py', 'a.mjs', 'a/.env', '.env.local', 'a/.cursorrules', 'a/Dockerfile']) assert.ok(canCheck(name), name);
+  for (const name of ['', 'pdf', 'a.docx', 'a.exe', 'a.pdf.zip', 'a.png', 'a/b/', 'myDockerfile', 'a/.DS_Store']) assert.ok(!canCheck(name), name);
 });
 
 test('checks one file at a time and never tells the whole text', async () => {
