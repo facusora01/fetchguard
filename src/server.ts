@@ -25,6 +25,8 @@ const PAGES: Record<string, [file: string, type: string]> = {
   '/bulldog': ['bulldog.html', 'text/html; charset=utf-8'],
   '/bulldog.css': ['bulldog.css', 'text/css; charset=utf-8'],
   '/bulldog.webp': ['bulldog.webp', 'image/webp'],
+  '/bulldog-wall.webp': ['bulldog-wall.webp', 'image/webp'],
+  '/bulldog-front.webp': ['bulldog-front.webp', 'image/webp'],
   '/collie': ['collie.html', 'text/html; charset=utf-8'],
   '/collie.css': ['collie.css', 'text/css; charset=utf-8'],
   '/collie-land.webp': ['collie-land.webp', 'image/webp'],
