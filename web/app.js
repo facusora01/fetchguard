@@ -438,3 +438,6 @@ if (!openLink()) open();
 // Nothing below is asked for until somebody comes near it. A part that is still locked does not count as near.
 near($('answers'), () => loadLamp().catch(() => {})); // if it fails, the click tries again
 near($('inbox'), review);
+
+// The greeting at the top of index.html, for whoever opens the console.
+console.log(document.doctype.nextSibling.data);
