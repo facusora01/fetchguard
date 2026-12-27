@@ -8,7 +8,7 @@ An AI assistant that answers from company files believes whatever those files sa
 
 It runs on a [Fly.io Sprite](https://fly.io/sprites) and reaches Box, Claude, Pinecone and Deepgram through Sprites connectors, so the code never holds a key. Built for Hackmas 2026.
 
-**Live demo:** https://fetchguard-cajgw.sprites.app (it asks for an access code, because every question costs money)
+**Live demo:** https://fetchguard-cajgw.sprites.app (it asks for an access code and stops at $5 a day, because every question costs money)
 
 ## Two attacks it stops
 

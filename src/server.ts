@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
 import { compare, questionFor, type Comparison } from './assistant.ts';
 import { MAX_FILE } from './box.ts';
+import { overBudget } from './budget.ts';
 import { canCheck, createChecks } from './check.ts';
 import { isText, MAX_TEXT } from './text.ts';
 import { showEvidence, type Evidence, type Place } from './evidence.ts';
@@ -69,10 +70,10 @@ const same = (one: string, other: string) => {
   return timingSafeEqual(hash(one), hash(other));
 };
 
-type Services = { code: string; load?: () => Promise<Reviews>; review?: (progress: Progress) => Promise<unknown>; ask?: (question: string) => Promise<Comparison>; evidence?: (id: string, place: Place) => Promise<Evidence | undefined>; checks?: ReturnType<typeof createChecks> };
+type Services = { code: string; load?: () => Promise<Reviews>; review?: (progress: Progress) => Promise<unknown>; ask?: (question: string) => Promise<Comparison>; evidence?: (id: string, place: Place) => Promise<Evidence | undefined>; checks?: ReturnType<typeof createChecks>; spent?: () => boolean };
 
 /** The web page and what it needs. Everything but the page itself asks for the access code. */
-export function createApp({ code, load = loadReviews, review = reviewInbox, ask = compare, evidence = showEvidence, checks = createChecks(undefined, undefined, undefined, questionFor) }: Services) {
+export function createApp({ code, load = loadReviews, review = reviewInbox, ask = compare, evidence = showEvidence, checks = createChecks(undefined, undefined, undefined, questionFor), spent = overBudget }: Services) {
   /** A session says when it ends, and is still valid after a restart. A new access code ends them all. */
   const session = (ends: string) => `${ends}.${createHmac('sha256', code).update(`session ${ends}`).digest('hex')}`;
   const status = { reviewed: false, running: false, inspecting: undefined as string | undefined, problems: [] as { name?: string; message: string }[] };
@@ -123,6 +124,8 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
     const cookie = /(?:^|;\s*)__Host-session=([^;]*)/.exec(request.headers.cookie ?? '')?.[1] ?? '';
     const [ends] = cookie.split('.');
     if (!same(cookie, session(ends)) || !(Number(ends) > Date.now())) throw new Refused(401, 'Enter the access code first.');
+    const free = route === 'GET /api/state' || route === 'GET /api/evidence' || (route === 'GET /api/check' && query.has('id'));
+    if (!free && spent()) throw new Refused(503, 'This demo reached its spending limit for today. Try again tomorrow.');
     if (route === 'GET /api/state') return send(response, 200, await state());
     if (route === 'GET /api/evidence') {
       const id = query.get('id') ?? '';

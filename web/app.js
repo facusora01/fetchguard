@@ -200,7 +200,7 @@ async function follow(path, body) {
     } else {
       unlock(true);
       $('review').setAttribute('aria-disabled', false);
-      $('status').textContent = 'The connection was lost. Check the inbox again.';
+      $('status').textContent = error.status ? error.message : 'The connection was lost. Check the inbox again.';
     }
   }
 }

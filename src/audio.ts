@@ -1,3 +1,4 @@
+import { charge } from './budget.ts';
 import { request } from './gateway.ts';
 import { runReader, UninspectableError, type Content, type TextRun } from './reader.ts';
 
@@ -7,6 +8,7 @@ export type Sound = { rate: number; levels: number[]; loudest: number; samples: 
 export type Word = { text: string; start: number; end: number };
 
 const PER_SECOND = 20; // levels
+const PRICE = 0.01; // USD per minute of transcript, rounded up
 const PIECE = 8 * 60; // seconds; the connector refuses requests of more than 32 MB
 const RUN = 15; // seconds; long speech is cut so that a Finding can say when it was
 // Voices of one conversation are rarely more than 20 dB apart. The AI still understands words 60 dB below the rest.
@@ -65,6 +67,7 @@ export function toRuns({ levels, loudest }: Pick<Sound, 'levels' | 'loudest'>, w
 
 export async function readRecording(bytes: Uint8Array): Promise<Content> {
   const sound = await readSound(bytes);
+  charge((sound.levels.length / PER_SECOND / 60) * PRICE);
   const runs = toRuns(sound, await transcribe(sound));
   if (!runs.length) throw new UninspectableError('no words were heard in it');
   return { runs, hasScript: false, attachments: [], pagesWithoutText: [] };

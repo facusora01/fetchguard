@@ -1,3 +1,4 @@
+import { charge } from './budget.ts';
 import { requestJson } from './gateway.ts';
 
 const MODEL = 'claude-haiku-5-5';
@@ -26,6 +27,7 @@ export const askClaude: Ask = async ({ system, prompt, effort = 'low', tools, sc
   };
   const message = await requestJson<Message>('anthropic', '/v1/messages', { body, headers: { 'anthropic-version': '2023-06-01' } });
   const cost = message.usage.input_tokens * PRICE.input + message.usage.output_tokens * PRICE.output;
+  charge(cost);
   // A refusal or a cut answer says nothing about the Document, so it must not pass for an answer. It is still paid for.
   if (!['end_turn', 'tool_use'].includes(message.stop_reason)) throw Object.assign(new Error(`the AI stopped early (${message.stop_reason})`), { cost });
   return {
