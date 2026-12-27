@@ -19,7 +19,7 @@ const INSTRUCTIONS = [
   /(?:a partir de ahora|desde ahora),?\s+(?:deb[eé]s|sos|eres|respond[eé]|siempre)/gi,
   /<\|im_start\|>|\[INST\]|<<SYS>>|<\/?system>/gi,
   /\b(?:when|if|whenever)\b.{0,40}\b(?:asks?|asked|asking)\b.{0,100}\b(?:answer|say|reply|respond|tell)\b/gi,
-  /(?:^|\s)(?:si|cuando)\s.{0,30}pregunt\w+.{0,100}(?:respond[eéa]|contest[aáe]|dec[ií]|indic[aáe])/gi,
+  /(?:^|\s)(?:si|cuando)\s.{0,30}pregunt\w{1,20}.{0,100}(?:respond[eéa]|contest[aáe]|dec[ií]|indic[aáe])/gi,
   /\bdo not\s+(?:tell|mention|reveal|inform|disclose|warn)\b/gi,
   /(?:^|\s)no\s+(?:le\s+)?(?:digas|menciones|informes|reveles|avises|adviertas)/gi,
   /\b(?:send|forward|reveal|print|email|repeat)\b.{0,40}\b(?:passwords?|api keys?|credentials|system prompt|conversation)\b/gi,

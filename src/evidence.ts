@@ -16,7 +16,8 @@ const KEPT = 5; // a page full of noise takes 16 MB
 let last: Promise<unknown> = Promise.resolve();
 
 /** The picture of a page where hidden text was found, or the sound of a hidden voice. Undefined when the Document is gone or has changed since its Inspection. */
-export async function showEvidence(id: string, place: Place, use = services): Promise<Evidence | undefined> {
+export async function showEvidence(id: string, place: Place, given: Partial<typeof services> = {}): Promise<Evidence | undefined> {
+  const use = { ...services, ...given };
   const reviews = await use.load();
   const review = Object.hasOwn(reviews, id) ? reviews[id] : undefined;
   const finding = review?.findings.find((f) => f.kind === 'hidden-text' && ('page' in place ? f.page === place.page : f.second === place.second));
