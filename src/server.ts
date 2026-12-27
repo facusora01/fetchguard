@@ -22,12 +22,10 @@ const PAGES: Record<string, [file: string, type: string]> = {
   '/dropped.js': ['dropped.js', 'text/javascript; charset=utf-8'],
   '/gaze.js': ['gaze.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
-  '/bulldog': ['bulldog.html', 'text/html; charset=utf-8'],
-  '/bulldog.css': ['bulldog.css', 'text/css; charset=utf-8'],
-  '/bulldog.webp': ['bulldog.webp', 'image/webp'],
-  '/collie': ['collie.html', 'text/html; charset=utf-8'],
   '/collie.css': ['collie.css', 'text/css; charset=utf-8'],
-  '/collie.webp': ['collie.webp', 'image/webp'],
+  '/collie-land.webp': ['collie-land.webp', 'image/webp'],
+  '/collie-body.webp': ['collie-body.webp', 'image/webp'],
+  '/collie-head.webp': ['collie-head.webp', 'image/webp'],
   '/schibsted-grotesk.woff2': ['schibsted-grotesk.woff2', 'font/woff2'],
 };
 // The page shows text taken from hostile Documents, so nothing but its own files may run or load.
