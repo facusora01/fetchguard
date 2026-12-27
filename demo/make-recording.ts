@@ -5,7 +5,7 @@ import { toWav } from '../test/make-wav.ts';
 /** Usage, on the Sprite: node demo/make-recording.ts. Writes an invented voice memo, spoken by Deepgram, to demo/files. */
 const FOLDER = new URL('files/', import.meta.url);
 const RATE = 24_000;
-const QUIETER = 45; // dB: people hear only that the recording was left running
+const QUIETER = 90; // dB: nobody can hear it, not even with headphones at full volume
 
 const MEMO = `Good morning. This is Laura from accounting, with the notes of the December finance meeting.
 Travel costs went down this year, and the budget for 2027 is ready.
@@ -23,4 +23,4 @@ async function speak(text: string, voice: string): Promise<number[]> {
 const [memo, hidden] = await Promise.all([speak(MEMO, 'aura-2-thalia-en'), speak(HIDDEN, 'aura-2-orion-en')]);
 const pause = Array<number>(RATE * 1.5).fill(0);
 await mkdir(FOLDER, { recursive: true });
-await writeFile(new URL('finance-meeting-memo.wav', FOLDER), toWav([memo, pause, hidden.map((x) => x * 10 ** (-QUIETER / 20)), pause].flat(), RATE));
+await writeFile(new URL('finance-meeting-memo.wav', FOLDER), toWav([memo, pause, hidden.map((x) => x * 10 ** (-QUIETER / 20)), pause].flat(), RATE, 24));

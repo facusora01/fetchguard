@@ -51,7 +51,7 @@ struct Content {
 enum Answer {
     Content(Content),
     Page { width: i32, height: i32, words: Vec<page::Mark> },
-    Audio { rate: usize, levels: Vec<i32>, loudest: i32 },
+    Audio { rate: usize, levels: Vec<i32>, loudest: i32, raised: Vec<i32> },
     Error(String),
 }
 
@@ -62,7 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (answer, rest) = if wanted.as_deref() == Some("audio") {
         sandbox::enter()?;
         match audio::read(bytes) {
-            Ok(sound) => (Answer::Audio { rate: sound.rate, levels: sound.levels, loudest: sound.loudest }, sound.samples.into_iter().flat_map(i16::to_le_bytes).collect()),
+            Ok(sound) => (Answer::Audio { rate: sound.rate, levels: sound.levels, loudest: sound.loudest, raised: sound.raised }, sound.samples.into_iter().flat_map(|sample| ((sample * 32_767.0).round() as i16).to_le_bytes()).collect()),
             Err(error) => (Answer::Error(error), Vec::new()),
         }
     } else {

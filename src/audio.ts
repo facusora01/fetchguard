@@ -2,16 +2,18 @@ import { charge } from './budget.ts';
 import { request } from './gateway.ts';
 import { runReader, UninspectableError, type Content, type TextRun } from './reader.ts';
 
-/** What people can hear of a recording: one channel of 16-bit samples, and how loud each twentieth of a second is, in decibels. */
-export type Sound = { rate: number; levels: number[]; loudest: number; samples: Buffer };
+/** What people can hear of a recording: one channel of 16-bit samples, and how loud each twentieth of a second is, in decibels.
+ * What nobody can hear is raised in the samples, by as many decibels as `raised` says for each two-hundredth of a second. */
+export type Sound = { rate: number; levels: number[]; loudest: number; raised: number[]; samples: Buffer };
 /** A word and when it is said, in seconds. */
 export type Word = { text: string; start: number; end: number };
 
 const PER_SECOND = 20; // levels
+const MOMENTS = 10; // in each level
 const PRICE = 0.01; // USD per minute of transcript, rounded up
 const PIECE = 8 * 60; // seconds; the connector refuses requests of more than 32 MB
 const RUN = 15; // seconds; long speech is cut so that a Finding can say when it was
-// Voices of one conversation are rarely more than 20 dB apart. The AI still understands words 60 dB below the rest.
+// Voices of one conversation are rarely more than 20 dB apart. The AI still understands words 60 dB below the rest, and any that are raised.
 const BELOW_LOUDEST = 30;
 const SILENT = -45; // dB; a recording whose loudest moments are below this sounds empty
 
@@ -23,7 +25,7 @@ export async function readSound(bytes: Uint8Array, timeout = 120_000): Promise<S
 }
 
 /** Transcribes what was measured, never the file itself, which another program could play in a different way. */
-export async function transcribe({ rate, levels, samples }: Sound, send = request): Promise<Word[]> {
+export async function transcribe({ rate, levels, samples }: Omit<Sound, 'raised'>, send = request): Promise<Word[]> {
   const words: Word[] = [];
   const at = (level: number) => Math.round((level / PER_SECOND) * rate) * 2; // bytes
   for (let from = 0; from < levels.length; ) {
@@ -75,17 +77,18 @@ export async function readRecording(bytes: Uint8Array): Promise<Content> {
 
 const AROUND = 5; // seconds before and after
 const LONGEST = 30; // seconds
-export type Clip = { rate: number; levels: number[]; loudest: number; start: number; end: number; sound: string };
+export type Clip = { rate: number; levels: number[]; loudest: number; raised: number[]; start: number; end: number; sound: string };
 
 /** The moment where a hidden voice speaks. The start and the end are counted from the beginning of the clip. */
 export async function cutClip(bytes: Uint8Array, second: number, until: number): Promise<Clip> {
-  const { rate, levels, loudest, samples } = await readSound(bytes);
+  const { rate, levels, loudest, raised, samples } = await readSound(bytes);
   const from = Math.max(0, Math.floor(second - AROUND));
   const end = Math.min(until, second + LONGEST);
   const to = Math.min(levels.length / PER_SECOND, Math.ceil(end + AROUND));
   return {
     rate, loudest, start: second - from, end: end - from,
     levels: levels.slice(from * PER_SECOND, to * PER_SECOND),
+    raised: raised.slice(from * PER_SECOND * MOMENTS, to * PER_SECOND * MOMENTS),
     sound: samples.subarray(from * rate * 2, Math.floor(to * rate) * 2).toString('base64'),
   };
 }

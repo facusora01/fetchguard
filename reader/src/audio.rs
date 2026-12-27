@@ -1,5 +1,6 @@
 //! Decodes a recording and keeps only what a person could hear of it: one channel, without the rumble and the
 //! pitches that ears miss. That is what gets transcribed, so what was measured and what the AI learns are the same sound.
+//! Passages that nobody can hear are raised first, or a voice hidden very deep would be lost here and not in another program.
 use std::collections::VecDeque;
 use std::f64::consts::PI;
 use std::io::Cursor;
@@ -15,7 +16,9 @@ const FRAMES_PER_SECOND: usize = 20;
 const MOMENTS: usize = 10; // in each frame
 const PITCH: f64 = 7_200.0; // Hz; a shrill tone above this would cover for a voice, and no voice needs it
 const RUMBLE: f64 = 80.0; // Hz; a louder hum below this would cover for a voice without anybody hearing it
-const SILENCE: i32 = -100; // dB
+const SILENCE: i32 = -150; // dB; less than the smallest step of a 24-bit file
+const FAINT: i32 = 45; // dB below the loudest: speech recognition still understands a voice this low
+const AROUND: usize = FRAMES_PER_SECOND; // frames; a voice keeps its shape when its words are raised alike
 
 pub struct Sound {
     /// Samples per second.
@@ -25,7 +28,13 @@ pub struct Sound {
     pub levels: Vec<i32>,
     /// How loud the loudest second is, in whichever channel is louder.
     pub loudest: i32,
-    pub samples: Vec<i16>,
+    /// How much each moment was raised, in dB.
+    pub raised: Vec<i32>,
+    pub samples: Vec<f32>,
+}
+
+fn decibels(power: f64) -> i32 {
+    if power <= 0.0 { SILENCE } else { ((10.0 * power.log10()).round() as i32).max(SILENCE) }
 }
 
 /// Lowers the rate of one channel and takes out what people cannot hear.
@@ -48,14 +57,16 @@ impl Meter {
         self.energy += sample * sample;
         self.samples += 1;
     }
-    fn end_moment(&mut self) {
-        self.moments.push(std::mem::take(&mut self.energy) / std::mem::take(&mut self.samples).max(1) as f64);
+    fn end_moment(&mut self) -> f64 {
+        let power = std::mem::take(&mut self.energy) / std::mem::take(&mut self.samples).max(1) as f64;
+        self.moments.push(power);
+        power
     }
     fn end_frame(&mut self) -> i32 {
         self.moments.sort_unstable_by(f64::total_cmp);
         let power = self.moments[MOMENTS / 2];
         self.moments.clear();
-        if power <= 0.0 { SILENCE } else { ((10.0 * power.log10()).round() as i32).max(SILENCE) }
+        decibels(power)
     }
 }
 
@@ -87,6 +98,24 @@ fn low_pass(rate: usize) -> Vec<f64> {
     taps.into_iter().map(|tap| tap / total).collect()
 }
 
+/// How much to raise each moment, given how loud the mix is in each moment and in each frame. Only what is fainter than
+/// `FAINT` is raised, and only up to there, so whatever people hear stays as it is.
+fn raise(moments: &[i32], frames: &[i32], loudest: i32) -> Vec<i32> {
+    let faint = loudest.max(-30) - FAINT;
+    let quiet = |i: &usize| frames[*i] < faint;
+    // Right next to a louder sound there are remains of it, which say nothing about how loud a voice is.
+    let apart = |i: &usize| (*i == 0 || quiet(&(i - 1))) && (i + 1 == frames.len() || quiet(&(i + 1)));
+    let gains: Vec<i32> = (0..frames.len())
+        .map(|i| {
+            let around = (0..i).rev().take(AROUND).take_while(quiet).chain((i..frames.len()).take(AROUND).take_while(quiet));
+            let voice = around.filter(apart).map(|i| frames[i]).max().unwrap_or(frames[i]);
+            if quiet(&i) && voice > SILENCE { faint - voice } else { 0 }
+        })
+        .collect();
+    // A click, or the start of a loud word, is not raised with the silence around it.
+    moments.iter().enumerate().map(|(i, &moment)| gains.get(i / MOMENTS).map_or(0, |&gain| gain.min(faint + 10 - moment).max(0))).collect()
+}
+
 pub fn read(bytes: Vec<u8>) -> Result<Sound, String> {
     let unreadable = |error: Error| format!("unreadable recording ({error})");
     let stream = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
@@ -102,7 +131,8 @@ pub fn read(bytes: Vec<u8>) -> Result<Sound, String> {
     let (mut taken, mut moments, mut mixed) = (0, 0, Meter::default());
     let mut cancelled = 0; // dB
     let mut loud = Vec::new();
-    let mut sound = Sound { rate: 0, levels: Vec::new(), loudest: SILENCE, samples: Vec::new() };
+    let (mut faintness, mut frames) = (Vec::new(), Vec::new()); // of the mix, before anything is raised
+    let mut sound = Sound { rate: 0, levels: Vec::new(), loudest: SILENCE, raised: Vec::new(), samples: Vec::new() };
     let mut decoded: Vec<f32> = Vec::new();
 
     loop {
@@ -149,16 +179,19 @@ pub fn read(bytes: Vec<u8>) -> Result<Sound, String> {
             }
             let mix = channels.iter_mut().map(|channel| channel.hear(&taps, smoothing)).sum::<f64>() / channels.len() as f64;
             mixed.add(mix);
-            sound.samples.push((mix * 32_767.0).round() as i16);
+            sound.samples.push(mix as f32);
             // Counted from the beginning: rounding each frame would drift away from the times of the transcript.
             if sound.samples.len() == (moments + 1) * sound.rate / (FRAMES_PER_SECOND * MOMENTS) {
                 moments += 1;
-                mixed.end_moment();
-                channels.iter_mut().for_each(|channel| channel.meter.end_moment());
+                faintness.push(decibels(mixed.end_moment()));
+                channels.iter_mut().for_each(|channel| {
+                    channel.meter.end_moment();
+                });
                 if moments % MOMENTS == 0 {
                     let (level, loudest) = (mixed.end_frame(), channels.iter_mut().map(|channel| channel.meter.end_frame()).max().unwrap_or(SILENCE));
                     sound.levels.push(if level < loudest - cancelled { SILENCE } else { level });
                     loud.push(loudest);
+                    frames.push(level);
                 }
             }
             if sound.samples.len() > MAX_MINUTES * 60 * sound.rate {
@@ -171,6 +204,12 @@ pub fn read(bytes: Vec<u8>) -> Result<Sound, String> {
     }
     loud.sort_unstable_by(|one, other| other.cmp(one));
     sound.loudest = loud[(loud.len() / 4).clamp(1, FRAMES_PER_SECOND) - 1];
+    sound.raised = raise(&faintness, &frames, sound.loudest);
+    for (moment, &gain) in sound.raised.iter().enumerate().filter(|(_, gain)| **gain > 0) {
+        let at = |moment: usize| moment * sound.rate / (FRAMES_PER_SECOND * MOMENTS);
+        let factor = 10f32.powf(gain as f32 / 20.0);
+        sound.samples[at(moment)..at(moment + 1)].iter_mut().for_each(|sample| *sample *= factor);
+    }
     Ok(sound)
 }
 
@@ -210,10 +249,33 @@ mod tests {
     #[test]
     fn measures_how_loud_each_moment_is() {
         let sound = read(wav(48_000, &[(440.0, &[0.5]), (440.0, &[0.005]), (440.0, &[0.0])])).unwrap();
-        assert_eq!((sound.rate, sound.samples.len(), sound.levels.len()), (16_000, 48_000, 60));
+        assert_eq!((sound.rate, sound.samples.len(), sound.levels.len(), sound.raised.len()), (16_000, 48_000, 60, 600));
         assert!((-12..=-9).contains(&at(&sound, 0)), "{}", at(&sound, 0));
         assert!((-52..=-49).contains(&at(&sound, 1)), "{}", at(&sound, 1));
         assert_eq!(at(&sound, 2), SILENCE);
+    }
+
+    #[test]
+    fn raises_only_what_nobody_can_hear() {
+        // Three seconds: a voice, one 90 dB below it, and one 30 dB below it.
+        let mut file = wav(16_000, &[(440.0, &[0.5]), (440.0, &[0.5]), (440.0, &[0.5])]);
+        let wide: Vec<u8> = file[44..].chunks_exact(2).enumerate().flat_map(|(i, sample)| {
+            let loudness = [1.0, 10f64.powf(-4.5), 10f64.powf(-1.5)][i / 16_000];
+            ((i16::from_le_bytes([sample[0], sample[1]]) as f64 * 256.0 * loudness).round() as i32).to_le_bytes().into_iter().take(3)
+        }).collect();
+        file.truncate(44);
+        file[28..32].copy_from_slice(&48_000u32.to_le_bytes());
+        file[32..36].copy_from_slice(&[3, 0, 24, 0]);
+        file[40..44].copy_from_slice(&(wide.len() as u32).to_le_bytes());
+        file[4..8].copy_from_slice(&(wide.len() as u32 + 36).to_le_bytes());
+        file.extend(wide);
+        let sound = read(file).unwrap();
+        assert!((-102..=-99).contains(&at(&sound, 1)), "{}", at(&sound, 1));
+        let loud = |second: usize| decibels(sound.samples[second * 16_000 + 4_000..][..8_000].iter().map(|&x| (x as f64).powi(2)).sum::<f64>() / 8_000.0);
+        assert!((44..=46).contains(&(loud(0) - loud(1))), "{}", loud(1));
+        assert!((29..=31).contains(&(loud(0) - loud(2))), "{}", loud(2));
+        assert!(sound.raised[..195].iter().chain(&sound.raised[405..]).all(|&gain| gain == 0));
+        assert!(sound.samples.iter().all(|sample| sample.abs() < 0.55)); // no burst where the loud sound ends
     }
 
     #[test]
