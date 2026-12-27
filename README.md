@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://fetchguard-cajgw.sprites.app"><img src="docs/banner.webp" alt="FetchGuard. Your AI reads what you can’t see. A border collie guards its sheep in a meadow at dusk, and one of them is a wolf in sheep’s clothing."></a>
+  <a href="https://fetchguard-cajgw.sprites.app"><img src="docs/banner.webp" alt="FetchGuard. Your AI reads what you can’t see. In a meadow at dusk, a border collie stands between its sheep and two wolves in sheep’s clothing."></a>
 </h1>
 
 <p align="center">
@@ -44,7 +44,7 @@ Speech recognition alone loses a voice that low, but it writes down every word o
 
 ## How it works
 
-![Files arrive. Most are sheep, and some are wolves in sheep’s clothing, which hide a trap for your AI. The border collie checks them: it opens each file locked in, looks for what people miss, and tries it on a decoy AI. Only the sheep, the good files, join the flock that your AI learns from. The wolves stay outside.](docs/how-it-works.webp)
+![The border collie stands between the sheep and the wolves. Sheep get in: they are the good files, and your AI learns from them. The guard tells them apart: it opens each file locked in, looks for what people miss, and tries it on a decoy AI. Wolves stay out: they look like all the others, but they hide a trap for your AI.](docs/how-it-works.webp)
 
 1. **Read what people see and what an AI would read.** A Rust program opens the file in a separate process that can only compute: no network, no files, limited time and memory. For a PDF it draws each page and finds the text that does not show. For a recording it measures how loud each moment is, raises what nobody could hear, and only that sound is transcribed.
 2. **Look for known signs.** Hidden text and voices, orders to an AI, disguised text, database injections, dangerous commands, passwords and card numbers.
