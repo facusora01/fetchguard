@@ -25,8 +25,16 @@ export class InterruptedError extends Error {}
 
 const READER = fileURLToPath(new URL('../reader/target/release/reader', import.meta.url));
 
+let last: Promise<unknown> = Promise.resolve();
+/** One at a time, whoever asks: each may take most of the memory of the machine. */
+export function runReader<T>(bytes: Uint8Array, args: string[], timeout: number): Promise<{ answer: T; rest: Buffer }> {
+  const turn = last.then(() => run<T>(bytes, args, timeout));
+  last = turn.catch(() => {});
+  return turn;
+}
+
 /** Runs the program in `reader/`, a separate process with limited time, memory and permissions. */
-export async function runReader<T>(bytes: Uint8Array, args: string[], timeout: number): Promise<{ answer: T; rest: Buffer }> {
+async function run<T>(bytes: Uint8Array, args: string[], timeout: number): Promise<{ answer: T; rest: Buffer }> {
   const child = spawn(READER, args, { stdio: ['pipe', 'pipe', 'ignore'], timeout, killSignal: 'SIGKILL', env: {} });
   child.stdin.on('error', () => {}); // the reader may die before taking everything
   child.stdin.end(bytes);

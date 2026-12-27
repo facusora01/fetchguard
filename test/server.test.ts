@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { connect, type AddressInfo } from 'node:net';
 import { afterEach, beforeEach, test } from 'node:test';
+import { createChecks } from '../src/check.ts';
 import type { Progress, Reviews } from '../src/review.ts';
 import { createApp } from '../src/server.ts';
 
@@ -13,12 +14,18 @@ let base: string;
 let started: number;
 let asked: string[];
 let pause: Promise<void> | undefined;
+let inspecting: Promise<void> | undefined;
 let work: (progress: Progress) => Promise<unknown>;
 
 beforeEach(async () => {
   [started, asked, pause] = [0, [], undefined];
   work = async () => {};
-  app = createApp({ code: CODE, evidence: async (id, place) => (id === '7' && (('page' in place && place.page === 2) || ('second' in place && place.second === 62.4)) ? { width: 1, height: 1, words: [], image: 'data:' } : undefined), ask: async (question) => (asked.push(question), await pause, { guarded: { text: 'right', sources: [] }, unguarded: { text: 'wrong', sources: [] } }), load: async () => reviews, review: (progress) => (started++, work(progress)) });
+  inspecting = undefined;
+  const checks = createChecks(
+    async (bytes, name) => (await inspecting, { verdict: 'quarantined', findings: [{ kind: 'hidden-text', blocking: true, page: 1, evidence: `${name} ${bytes.length}`, why: '' }], trials: [], cost: 1, text: 'all of it' }),
+    async () => ({ width: 2, height: 2, words: [], image: 'data:' }),
+  );
+  app = createApp({ code: CODE, checks, evidence: async (id, place) => (id === '7' && (('page' in place && place.page === 2) || ('second' in place && place.second === 62.4)) ? { width: 1, height: 1, words: [], image: 'data:' } : undefined), ask: async (question) => (asked.push(question), await pause, { guarded: { text: 'right', sources: [] }, unguarded: { text: 'wrong', sources: [] } }), load: async () => reviews, review: (progress) => (started++, work(progress)) });
   await once(app.listen(0, '127.0.0.1'), 'listening');
   base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
 });
@@ -37,6 +44,8 @@ test('without the code there is a page but no data and no work', async () => {
     assert.equal((await fetch(`${base}/api/state`, { headers: { cookie } })).status, 401);
     assert.equal((await post('/api/review', '{}', cookie)).status, 401);
     assert.equal((await post('/api/ask', '{"question":"which?"}', cookie)).status, 401);
+    assert.equal((await post('/api/check?name=a.pdf', 'x', cookie)).status, 401);
+    assert.equal((await fetch(`${base}/api/check?id=x`, { headers: { cookie } })).status, 401);
     assert.equal((await fetch(`${base}/api/evidence?id=7&page=2`, { headers: { cookie } })).status, 401);
   }
   assert.deepEqual([started, asked], [0, []]);
@@ -131,4 +140,44 @@ test('shows the documents, what is being inspected and what failed', async () =>
   await new Promise((done) => setImmediate(done));
   const after = await state(cookie);
   assert.deepEqual([after.running, after.inspecting, after.problems.length], [false, undefined, 2]);
+});
+
+test('checks a file that somebody sends, without reviewing the inbox', async () => {
+  const cookie = await login();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  inspecting = promise;
+  const sent = await post('/api/check?name=caf%C3%A9.pdf', 'x'.repeat(5000), cookie);
+  assert.equal(sent.status, 202);
+  const { id, running } = (await sent.json()) as any;
+  assert.ok(running);
+  assert.equal((await post('/api/check?name=b.pdf', 'x', cookie)).status, 429);
+  const free = async () => !((await (await fetch(`${base}/api/check`, { headers: { cookie } })).json()) as any).busy;
+  assert.equal(await free(), false);
+  resolve();
+  await new Promise((done) => setImmediate(done));
+  assert.equal(await free(), true);
+  const text = await (await fetch(`${base}/api/check?id=${id}`, { headers: { cookie } })).text();
+  assert.equal(JSON.parse(text).findings[0].evidence, 'café.pdf 5000');
+  assert.doesNotMatch(text, /all of it/);
+  assert.equal((await fetch(`${base}/api/evidence?id=${id}&page=1`, { headers: { cookie } })).status, 200);
+  assert.equal(started, 0);
+});
+
+test('refuses files that it cannot check', async () => {
+  const cookie = await login();
+  for (const [path, body, status] of [['?name=a.docx', 'x', 415], ['', 'x', 415], ['?name=a.pdf', '', 400], ['?name=a.txt', 'x'.repeat(1_600_000), 413]] as const) assert.equal((await post(`/api/check${path}`, body, cookie)).status, status, path);
+  assert.equal((await fetch(`${base}/api/check?id=nothing`, { headers: { cookie } })).status, 404);
+  const other = await fetch(`${base}/api/check?name=a.pdf`, { method: 'POST', body: 'x', headers: { cookie, 'sec-fetch-site': 'cross-site' } });
+  assert.equal(other.status, 403);
+  assert.equal((await post('/api/check?name=a.pdf', 'x', cookie)).status, 202); // a refusal does not block the next one
+});
+
+test('refuses a file that is too large before reading it', async () => {
+  const cookie = await login();
+  const socket = connect((app.address() as AddressInfo).port, '127.0.0.1');
+  await once(socket, 'connect');
+  socket.write(`POST /api/check?name=a.pdf HTTP/1.1\r\nHost: x\r\nCookie: ${cookie}\r\nContent-Length: 60000000\r\n\r\n`);
+  const [answer] = await once(socket, 'data');
+  assert.match(String(answer), /^HTTP\/1.1 413/);
+  socket.destroy();
 });

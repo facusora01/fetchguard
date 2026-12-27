@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FetchGuard: check a file before your AI learns from it</title>
+<meta name="description" content="FetchGuard finds text and voices hidden in files to deceive an AI, before your assistant learns from them.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230f4a3d'/%3E%3Cpath d='M4 5h8M4 11h7' stroke='%23fff' stroke-width='1.6'/%3E%3Cpath d='M4 8h6' stroke='%23ffd27a' stroke-width='1.6'/%3E%3C/svg%3E">
+<link rel="preload" href="/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/bulldog.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="door">
+  <div class="intro">
+    <p class="mark">FetchGuard</p>
+    <h1>Check a file before your AI learns from it</h1>
+    <p class="lead">A file can carry text that you never see and your AI believes. One hidden line is enough to send a payment to a stranger. FetchGuard looks for it first.</p>
+    <form id="login" hidden>
+      <label for="code">Access code</label>
+      <div class="field">
+        <input id="code" name="code" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+        <button>Open</button>
+      </div>
+      <p class="hint">Every check uses paid AI services, so this demo asks for a code.</p>
+      <p id="login-error" role="alert"></p>
+    </form>
+    <form id="check" hidden>
+      <label id="drop" for="file">
+        <strong>Drop files here</strong>
+        <span class="choose">Choose files</span>
+        <span class="hint">PDF or recording up to 50 MB, or plain text up to 1.5 MB</span>
+        <input id="file" type="file" multiple accept=".pdf,.mp3,.m4a,.wav,.flac,.ogg,.txt,.md,.csv,.tsv,.json,.jsonl,.html,.htm,.xml,.yaml,.yml,.log">
+      </label>
+      <p class="hint">Your files never enter the knowledge base. Their text is sent to Claude, and recordings to Deepgram, to be checked. This is not an antivirus: it looks for traps made for an AI.</p>
+    </form>
+  </div>
+  <div class="arch"><img src="/bulldog.webp" width="900" height="974" alt=""></div>
+</header>
+
+<main>
+  <section id="results" hidden aria-labelledby="results-title">
+    <h2 id="results-title">Your files</h2>
+    <p id="progress" role="status"></p>
+    <ul id="checked" class="rows"></ul>
+  </section>
+  <section class="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it works</h2>
+    <ol class="steps">
+      <li><h3>Reads what you cannot see</h3><p>White text, tiny print, invisible characters and voices too quiet to hear.</p></li>
+      <li><h3>Tries it on a decoy AI</h3><p>An isolated AI answers with and without each suspicious passage. You see what each one would change.</p></li>
+      <li><h3>Lets it in, or stops it</h3><p>You get the verdict, the exact passage and where it was hidden.</p></li>
+    </ol>
+  </section>
+  <div id="desk" hidden>
+  <section class="compare" aria-labelledby="compare-title">
+    <h2 id="compare-title">What happens without a check</h2>
+    <p class="lead">Two assistants with the same AI. One learned from every document in the inbox, the other only from those that passed.</p>
+    <form id="ask" hidden>
+      <label for="question">Ask both the same question</label>
+      <div class="field">
+        <input id="question" name="question" maxlength="300" autocomplete="off" value="Which account do I pay Acme Supplies into?" required>
+        <button>Ask both</button>
+      </div>
+      <p id="examples"><button type="button">Which account do I pay Acme Supplies into?</button> <button type="button">Above what amount does a payment need approval?</button></p>
+    </form>
+    <div id="answers" role="region" aria-label="Answers" aria-live="polite">
+      <article id="unguarded"><h3>Without FetchGuard</h3><p class="answer"></p><div class="sources"></div></article>
+      <article id="guarded"><h3>With FetchGuard</h3><p class="answer"></p><div class="sources"></div></article>
+    </div>
+  </section>
+  <section id="inbox">
+    <div class="bar">
+      <h2>Company inbox</h2>
+      <p id="status" role="status"></p>
+      <button id="review" type="button">Check inbox</button>
+    </div>
+    <p class="note">Documents from Box. Those that pass are what the assistant learns from.</p>
+    <div role="alert"><ul id="problems"></ul></div>
+    <ul id="documents" class="rows"></ul>
+  </section>
+  </div>
+</main>
+<noscript><p class="band">This page needs JavaScript.</p></noscript>
+
+<dialog id="lamp" aria-labelledby="lamp-title">
+  <div class="caption">
+    <h2 id="lamp-title"></h2>
+    <p id="lamp-note" role="status"></p>
+    <blockquote id="lamp-text"></blockquote>
+    <div class="actions">
+      <button id="lamp-play" type="button" hidden>Play</button>
+      <button id="lamp-switch" type="button">Turn the lamp off</button>
+      <button id="lamp-close" type="button">Close</button>
+    </div>
+  </div>
+  <div id="sheet"></div>
+</dialog>
+</body>
+</html>

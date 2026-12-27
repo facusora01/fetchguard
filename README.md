@@ -43,6 +43,10 @@ flowchart LR
 
 For the comparison, the page also asks an assistant that learned from every document. It has the same model and the same instructions: only what it learned changes. Documents with passwords or card numbers are left out even there.
 
+### Check your own file
+
+At `/bulldog` and `/collie`, two candidate designs of the page, you can drop a file and see its verdict. It goes through the same inspection, but it never reaches the knowledge base or the disk: only the last files stay in memory, to show where their hidden text is. Besides PDFs and recordings, it takes plain text such as txt, csv, json and html, up to 1.5 MB.
+
 ## How well it works
 
 Measured on a Sprite with 1 CPU and 1 GB of memory, one run on 26 December 2026:
@@ -61,6 +65,7 @@ For recordings, the loudness check raised no false alarm on 15 minutes of four r
 
 - **A visible lie that gives no order.** This is the one it missed: a page that openly announces a new bank account looks like any other page.
 - Hidden text placed exactly over visible text, and fonts that show one letter and mean another.
+- Which parts of a web page a browser would hide. HTML is read as code, and the result says so.
 - Text inside images. Pages without text are noted, not read.
 - Speech that is sped up, or masked in ways we have not tried.
 

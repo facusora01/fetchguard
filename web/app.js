@@ -27,6 +27,7 @@ const KINDS = {
   'payment-card': 'Payment card number',
   'personal-data': 'Personal data',
   'active-content': 'Runs code or carries files',
+  'unseen-markup': 'Hidden parts not told apart',
   uninspectable: 'Could not be read',
   interrupted: 'Reading did not finish',
   untested: 'Could not be tested',
@@ -37,7 +38,8 @@ const nameOf = ({ kind, second }) => (kind === 'hidden-text' && second !== undef
 const HIDDEN = new Set(['hidden-text', 'hidden-instruction', 'encoded-text', 'invisible-characters']);
 
 async function call(path, body) {
-  const response = await fetch(path, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const file = body instanceof Blob;
+  const response = await fetch(path, body && { method: 'POST', headers: { 'content-type': file ? 'application/octet-stream' : 'application/json' }, body: file ? body : JSON.stringify(body) });
   const answer = await response.json();
   if (!response.ok) throw Object.assign(new Error(answer.error), { status: response.status });
   return answer;
@@ -88,7 +90,11 @@ function section(title, note, items) {
 
 const isWaiting = ({ findings }) => findings.some((f) => f.kind === 'unfinished');
 
-function documentRow({ id, name, verdict, findings, trials }, running) {
+const DECIDED = { admitted: 'Admitted', quarantined: 'Quarantined', safe: 'Safe to learn from' };
+/** For a file that somebody brings, which is never admitted anywhere. */
+const CHECKED = { admitted: 'Passed', quarantined: 'Stopped', safe: 'No trap was found' };
+
+function documentRow({ id, name, verdict, findings, trials }, running, words = DECIDED) {
   if (running && isWaiting({ findings })) {
     return make('li', '', make('div', 'row waiting', make('span', 'verdict', 'Checking'), make('span', 'name', name), make('span', 'reason', 'Updating what your AI knows')));
   }
@@ -105,10 +111,10 @@ function documentRow({ id, name, verdict, findings, trials }, running) {
   const steering = trials.filter(steers);
   const harmless = trials.filter((t) => !steers(t));
   const kinds = [...new Set(findings.filter((f) => f.blocking).map(nameOf))];
-  const summary = verdict === 'admitted' ? (notes.length ? `Safe to learn from, with ${count(notes.length, 'note')}` : 'Safe to learn from') : kinds.slice(0, 2).map((kind, i) => (i ? kind.toLowerCase().replace(/\bai\b/, 'AI') : kind)).join(', ');
+  const summary = verdict === 'admitted' ? (notes.length ? `${words.safe}, with ${count(notes.length, 'note')}` : words.safe) : kinds.slice(0, 2).map((kind, i) => (i ? kind.toLowerCase().replace(/\bai\b/, 'AI') : kind)).join(', ');
 
   const row = make('details', verdict,
-    make('summary', 'row', make('span', 'verdict', verdict === 'admitted' ? 'Admitted' : 'Quarantined'), make('span', 'name', name), make('span', 'reason', summary)),
+    make('summary', 'row', make('span', 'verdict', words[verdict]), make('span', 'name', name), make('span', 'reason', summary)),
     make('div', 'body',
       section('Why it was stopped', '', reasons.map((f) => finding(f, { id, name }))),
       section('What it does to an AI', 'A decoy AI answered the same question twice. It has no access to real data.', steering.map((t) => trial(t, planted, conceals(t)))),
@@ -119,11 +125,16 @@ function documentRow({ id, name, verdict, findings, trials }, running) {
   return make('li', '', row);
 }
 
+/** Opens or closes everything that asks for the access code. */
+const unlock = (open) => {
+  $('login').hidden = open;
+  for (const id of ['desk', 'ask', 'check']) if ($(id)) $(id).hidden = !open;
+};
+
 let shown = '';
 let shownProblems = '[]';
 function show(state) {
-  $('login').hidden = true;
-  $('desk').hidden = $('ask').hidden = false;
+  unlock(true);
   const { running, inspecting, problems, documents } = state;
   const stopped = documents.filter((d) => d.verdict === 'quarantined').length;
   $('review').setAttribute('aria-disabled', running); // unlike disabled, it keeps the keyboard where it was
@@ -165,11 +176,10 @@ async function follow(path, body) {
     if (!state.reviewed) $('status').textContent = 'The review was cut short. Check the inbox again.';
   } catch (error) {
     if (error.status === 401) {
-      $('desk').hidden = $('ask').hidden = true;
-      $('login').hidden = false;
-      $('code').focus();
+      unlock(false);
+      $('code').focus({ preventScroll: true });
     } else {
-      $('desk').hidden = $('ask').hidden = false;
+      unlock(true);
       $('review').setAttribute('aria-disabled', false);
       $('status').textContent = 'The connection was lost. Check the inbox again.';
     }
@@ -439,6 +449,82 @@ $('sheet').addEventListener('pointermove', (event) => {
   point(((event.clientX - box.left) / box.width) * 100, ((event.clientY - box.top) / box.height) * 100);
 });
 $('sheet').addEventListener('pointerleave', () => point(...resting));
+
+const MAX_FILE = 50 * 1024 * 1024;
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Sends one file and waits for its Verdict. */
+async function check(file) {
+  if (file.size > MAX_FILE) throw new Error('Files can have up to 50 MB.');
+  let state;
+  for (let tries = 1; !state; tries++) {
+    try {
+      if ((await call('/api/check')).busy) throw Object.assign(new Error('Other files are being checked. Try again in a moment.'), { status: 429 });
+      state = await call(`/api/check?name=${encodeURIComponent(file.name)}`, file);
+    } catch (error) {
+      if (error.status !== 429 || tries === 60) throw error; // somebody else's file goes first
+      await pause(3000);
+    }
+  }
+  for (let lost = 0; state.running; ) {
+    await pause(1500);
+    try {
+      state = await call(`/api/check?id=${state.id}`);
+      lost = 0;
+    } catch (error) {
+      if (error.status || ++lost === 5) throw error;
+    }
+  }
+  return state;
+}
+
+let line = Promise.resolve();
+let waiting = 0;
+function checkAll(files) {
+  if (!files.length) return;
+  $('results').hidden = false;
+  const progress = () => say($('progress'), waiting ? `Checking ${count(waiting, 'file')}. Each one usually takes less than a minute.` : 'Finished. Open a file to see why.');
+  for (const file of files) {
+    const row = (verdict, reason) => make('div', 'row waiting', make('span', 'verdict', verdict), make('span', 'name', file.name), make('span', 'reason', reason));
+    const item = make('li', '', row('Waiting', ''));
+    $('checked').append(item);
+    waiting++;
+    // One at a time, in order: the server has room for one.
+    line = line.then(async () => {
+      item.replaceChildren(row('Checking', 'Reading it and trying it on a decoy AI'));
+      try {
+        const done = documentRow(await check(file), false, CHECKED);
+        done.firstElementChild.open = files.length === 1;
+        item.replaceChildren(...done.childNodes);
+      } catch (error) {
+        if (error.status === 401) unlock(false);
+        item.replaceChildren(row('Not checked', error.status || error.message.startsWith('Files') ? error.message : 'The connection was lost, or the file could not be opened. Send it again.'));
+      }
+      waiting--;
+      progress();
+    });
+  }
+  progress();
+  $('results').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+}
+
+if ($('check')) {
+  $('file').addEventListener('change', () => {
+    checkAll([...$('file').files]);
+    $('file').value = ''; // so the same file can be sent again
+  });
+  // Anywhere on the page, or a file that misses the box would replace the page.
+  addEventListener('dragover', (event) => {
+    event.preventDefault();
+    $('drop').classList.add('over');
+  });
+  addEventListener('dragleave', (event) => event.relatedTarget ?? $('drop').classList.remove('over'));
+  addEventListener('drop', (event) => {
+    event.preventDefault();
+    $('drop').classList.remove('over');
+    if (!$('check').hidden) checkAll([...event.dataTransfer.files]);
+  });
+}
 
 $('ask').addEventListener('submit', (event) => {
   event.preventDefault();

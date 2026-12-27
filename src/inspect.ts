@@ -6,6 +6,7 @@ import { fence, testWithDecoy, type Trial } from './decoy.ts';
 import { detect, plainText, type Finding } from './detectors.ts';
 import { readPdf } from './pdf.ts';
 import { UninspectableError, type Content } from './reader.ts';
+import { isMarkup, isText, readText } from './text.ts';
 
 /** The text is what was inspected, so nothing else may be stored in its place. */
 export type Inspection = { verdict: 'admitted' | 'quarantined'; findings: Finding[]; trials: Trial[]; cost: number; text?: string };
@@ -41,9 +42,13 @@ export async function examine(bytes: Uint8Array, read: (bytes: Uint8Array) => Pr
   }
 }
 
-/** The full Inspection of one Document, whose name says whether it is a PDF or a recording. Never throws. */
+/** The full Inspection of one Document, whose name says how to read it. Never throws. */
 export async function inspect(bytes: Uint8Array, name = '', ask?: Ask): Promise<Inspection> {
-  return decide(await examine(bytes, isRecording(name) ? readRecording : readPdf), ask);
+  const examination = await examine(bytes, isRecording(name) ? readRecording : isText(name) ? readText : readPdf);
+  if (isMarkup(name) && examination.content) {
+    examination.findings.push({ kind: 'unseen-markup', blocking: false, evidence: '', why: 'It was read as code, so nobody checked which parts of it a browser would show' });
+  }
+  return decide(examination, ask);
 }
 
 /** Reaches the Verdict on what was read. Never throws. */
