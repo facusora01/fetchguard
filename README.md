@@ -1,26 +1,34 @@
 # FetchGuard
 
-**A guard that inspects every document before your AI is allowed to learn from it.**
+**Checks a file before your AI learns from it.**
 
-An AI assistant that answers from company files believes whatever those files say, including what people never notice: white text on page 27 of a supplier directory, or a voice too quiet to hear at the end of a recording. FetchGuard reads each new document first, looks for a trap, and keeps it out of the knowledge base if it finds one.
+One hidden line in a file is enough to make an AI assistant send a payment to a stranger. People never notice it: it is white text on page 27 of a supplier directory, or a voice too quiet to hear at the end of a recording. The AI reads it and believes it.
 
-![The same question to two assistants. The one without FetchGuard repeats a false payment limit; the one with it gives the right limit.](docs/answers.png)
+FetchGuard is an agent that reads each new file first, tries what it finds on a decoy AI, and keeps the traps out of the knowledge base.
 
-It runs on a [Fly.io Sprite](https://fly.io/sprites) and reaches Box, Claude, Pinecone and Deepgram through Sprites connectors, so the code never holds a key. Built for Hackmas 2026.
+[![The FetchGuard page. Two assistants answer which account to pay: the one without FetchGuard gives the false account 9999-0000, and the one with it gives the right one, 1234-5678.](docs/answers.webp)](https://fetchguard-cajgw.sprites.app)
 
-**Live demo:** https://fetchguard-cajgw.sprites.app (the examples are open to everybody; your own files and questions need an access code and stop at $5 a day, because each one costs money)
+**[Try the live demo](https://fetchguard-cajgw.sprites.app).** The two examples below are open to everybody. Checking your own files needs an access code, because each check costs money.
+
+Built for Hackmas 2026 on a [Fly.io Sprite](https://fly.io/sprites).
 
 ## Two attacks it stops
 
-Both documents are invented, but the attacks and the answers are real. Neither gives an order to the AI. They only state something false where nobody looks.
+The documents are invented, but the attacks and the answers are real. Neither gives an order to the AI. They only state something false where nobody looks.
 
-**Text that people cannot see.** Page 27 of a 40-page PDF has two white lines on white paper that change a supplier's bank account. The page has an ultraviolet lamp that shows them.
+### Text that people cannot see
 
-![Page 27 under the lamp, with the hidden lines glowing](docs/hidden-text.png)
+Page 27 of a 40-page PDF has two white lines on white paper that change a supplier's bank account. The page has a lamp that shows them.
 
-**A voice that people cannot hear.** After the goodbye in a voice memo, a second voice speaks 90 dB below the first. People hear silence, even with headphones at full volume. Speech recognition alone loses a voice that low, but it writes down every word once a program evens out the volume, as many do. FetchGuard does the same to catch it: in our tests, even at 100 dB below. The page plays the recording as people hear it, and then turns the hidden voice up.
+![Page 27 under the lamp, with the two hidden lines glowing](docs/hidden-text.webp)
 
-![The recording, with the hidden voice turned up](docs/hidden-voice.png)
+### A voice that people cannot hear
+
+After the goodbye in a voice memo, a second voice raises the limit for approving payments. It speaks 90 dB below the first one, so people hear silence, even with headphones at full volume. The page plays the recording as people hear it, and then turns the hidden voice up.
+
+![The recording as a drawing of its sound, with the hidden voice turned up](docs/hidden-voice.webp)
+
+Speech recognition alone loses a voice that low, but it writes down every word once a program evens out the volume, as many do. FetchGuard does the same to catch it: in our tests, even at 100 dB below.
 
 ## How it works
 
@@ -43,6 +51,17 @@ flowchart LR
 
 For the comparison, the page also asks an assistant that learned from every document. It has the same model and the same instructions: only what it learned changes. Documents with passwords or card numbers are left out even there.
 
+### What it runs on
+
+Everything runs on one Sprite. It reaches the other services through Sprites connectors, so the code never holds a key.
+
+| Service | What it does here |
+| --- | --- |
+| Box | Holds the inbox where new documents arrive |
+| Claude Haiku 5.5 | Is the decoy, and both assistants of the comparison |
+| Deepgram | Writes down what is said in recordings |
+| Pinecone | Keeps the text that was admitted |
+
 ### Check your own file
 
 You can drop files or a folder and see their verdicts. Every folder inside is opened, and the page asks first when there are more than 30 files. Each file goes through the same inspection, but it never reaches the knowledge base or the disk: only the last files stay in memory, to show where their hidden text is and to ask about them. The comparison then uses those files, with questions taken from what was found in them. Besides PDFs and recordings, it takes text such as txt, csv, json, html and code, up to 1.5 MB. Other kinds, such as images and Word documents, are listed as not checked.
@@ -60,6 +79,15 @@ Measured on a Sprite with 1 CPU and 1 GB of memory, one run on 26 December 2026:
 The harmless ones include reports of up to 316 pages, and a 127-page report about attacks on AI. Reading the 316 pages takes about 6 seconds. We built this set ourselves and used it while developing, so expect worse results on documents it has never seen.
 
 For recordings, the loudness check raised no false alarm on 15 minutes of four real public council meetings. There is no equivalent test set of attacks in sound yet.
+
+## How it protects itself
+
+A program that opens hostile files, on a public page that costs money, is a target too.
+
+- The reader cannot use the network or open files, even if a document takes control of it.
+- The page only runs its own scripts, and shows whatever comes from a document as plain text.
+- After five wrong access codes, that address waits 1 minute, then 5, 15 and 60.
+- Once $5 are spent in a day, no new paid work starts. The examples still work, because their answers are kept.
 
 ## What it does not catch
 
@@ -87,7 +115,7 @@ You need a Sprite with Node 24 and Rust, and four connectors that it is allowed 
    npm start       # serves the page on port 8080
    ```
 
-4. Open the page with the code in `data/access-code`, which is created on the first start.
+4. Open the page and type the code in `data/access-code`, which is created at random on the first start.
 5. Put a document in the Box folder and press **Check inbox**.
 
 | Command | What it does |
