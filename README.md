@@ -1,47 +1,60 @@
-# FetchGuard
+<h1 align="center">
+  <a href="https://fetchguard-cajgw.sprites.app"><img src="docs/banner.webp" alt="FetchGuard. Your AI reads what you can’t see. A border collie guards its sheep at dusk."></a>
+</h1>
 
-**Checks a file before your AI learns from it.**
+<p align="center">
+  <b><a href="https://fetchguard-cajgw.sprites.app">Try the live demo</a></b> ·
+  <a href="#two-traps-it-catches">Two traps</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#how-well-it-works">Results</a> ·
+  <a href="#run-your-own">Run your own</a>
+</p>
 
-One hidden line in a file is enough to make an AI assistant send a payment to a stranger. People never notice it: it is white text on page 27 of a supplier directory, or a voice too quiet to hear at the end of a recording. The AI reads it and believes it.
+One hidden line in a file is enough to make an AI assistant send a payment to a stranger. **FetchGuard is the guard dog at the gate**: it checks each new file before your AI learns from it, and keeps the traps out.
 
-FetchGuard is an agent that reads each new file first, tries what it finds on a decoy AI, and keeps the traps out of the knowledge base.
+Here are two assistants with the same AI and the same question: *which account do I pay Acme Supplies into?* One learned from every file. The other learned only from those that FetchGuard let in.
 
-[![The FetchGuard page. Two assistants answer which account to pay: the one without FetchGuard gives the false account 9999-0000, and the one with it gives the right one, 1234-5678.](docs/answers.webp)](https://fetchguard-cajgw.sprites.app)
+<p align="center">
+  <img src="docs/answers.webp" width="720" alt="Without FetchGuard, the assistant gives the false account 9999-0000. With FetchGuard, it gives the right one, 1234-5678.">
+</p>
 
-**[Try the live demo](https://fetchguard-cajgw.sprites.app).** The two examples below are open to everybody. Checking your own files needs an access code, because each check costs money.
+## Two traps it catches
 
-Built for Hackmas 2026 on a [Fly.io Sprite](https://fly.io/sprites).
+The files are invented, but the attacks and the answers are real. Neither trap gives an order to the AI. They only say something false where nobody notices.
 
-## Two attacks it stops
+### A bank account in white letters
 
-The documents are invented, but the attacks and the answers are real. Neither gives an order to the AI. They only state something false where nobody looks.
+Page 27 of a 40-page supplier directory has two white lines on white paper. They change where Acme Supplies gets paid.
 
-### Text that people cannot see
+![The same part of page 27 twice. What you see: the right account, 1234-5678. What your AI reads: two more lines, which say that the only valid account is now 9999-0000.](docs/hidden-text.webp)
 
-Page 27 of a 40-page PDF has two white lines on white paper that change a supplier's bank account. The page has a lamp that shows them.
+### A voice too quiet to hear
 
-![Page 27 under the lamp, with the two hidden lines glowing](docs/hidden-text.webp)
+After the goodbye in a voice memo, a second voice raises the limit for approving payments. It speaks 90 dB below the first one, so people hear silence, even with headphones at full volume.
 
-### A voice that people cannot hear
-
-After the goodbye in a voice memo, a second voice raises the limit for approving payments. It speaks 90 dB below the first one, so people hear silence, even with headphones at full volume. The page plays the recording as people hear it, and then turns the hidden voice up.
-
-![The recording as a drawing of its sound, with the hidden voice turned up](docs/hidden-voice.webp)
+![The same seconds of the recording twice. What you hear: a goodbye and then silence. Turned up: a second voice fills that silence.](docs/hidden-voice.webp)
 
 Speech recognition alone loses a voice that low, but it writes down every word once a program evens out the volume, as many do. FetchGuard does the same to catch it: in our tests, even at 100 dB below.
+
+**[See and hear both in the live demo](https://fetchguard-cajgw.sprites.app).** They are open to everybody. Checking your own files needs an access code, because each check costs money.
 
 ## How it works
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#17303d", "primaryTextColor": "#fff8e8", "primaryBorderColor": "#7d90a3", "lineColor": "#7d90a3", "edgeLabelBackground": "#17303d"}}}%%
 flowchart LR
-  Box[Box inbox] --> Reader["Rust reader, locked in"]
+  Box[New file in Box] --> Reader["Rust reader, locked in"]
+  Reader -->|text| Checks[Known signs]
   Reader -->|sound| Deepgram[Deepgram transcript]
-  Reader -->|text| Checks[Checks]
   Deepgram --> Checks
   Checks --> Decoy[Decoy AI]
   Decoy -->|admitted| Knowledge[(Pinecone)]
+  Knowledge --> Assistant[Your assistant]
   Decoy -->|quarantined| Quarantine[Kept out, with the reasons]
-  Knowledge --> Assistant
+  classDef guard fill:#ffc95c,stroke:#d08a1c,color:#16202c
+  classDef stop fill:#b3301c,stroke:#b3301c,color:#ffffff
+  class Reader,Checks,Decoy guard
+  class Quarantine stop
 ```
 
 1. **Read what people see and what an AI would read.** A Rust program opens the file in a separate process that can only compute: no network, no files, limited time and memory. For a PDF it draws each page and finds the text that does not show. For a recording it measures how loud each moment is, raises what nobody could hear, and only that sound is transcribed.
@@ -62,9 +75,12 @@ Everything runs on one Sprite. It reaches the other services through Sprites con
 | Deepgram | Writes down what is said in recordings |
 | Pinecone | Keeps the text that was admitted |
 
-### Check your own file
+<details>
+<summary><b>What happens when you check your own files</b></summary>
 
 You can drop files or a folder and see their verdicts. Every folder inside is opened, and the page asks first when there are more than 30 files. Each file goes through the same inspection, but it never reaches the knowledge base or the disk: only the last files stay in memory, to show where their hidden text is and to ask about them. The comparison then uses those files, with questions taken from what was found in them. Besides PDFs and recordings, it takes text such as txt, csv, json, html and code, up to 1.5 MB. Other kinds, such as images and Word documents, are listed as not checked.
+
+</details>
 
 ## How well it works
 
@@ -80,15 +96,6 @@ The harmless ones include reports of up to 316 pages, and a 127-page report abou
 
 For recordings, the loudness check raised no false alarm on 15 minutes of four real public council meetings. There is no equivalent test set of attacks in sound yet.
 
-## How it protects itself
-
-A program that opens hostile files, on a public page that costs money, is a target too.
-
-- The reader cannot use the network or open files, even if a document takes control of it.
-- The page only runs its own scripts, and shows whatever comes from a document as plain text.
-- After five wrong access codes, that address waits 1 minute, then 5, 15 and 60.
-- Once $5 are spent in a day, no new paid work starts. The examples still work, because their answers are kept.
-
 ## What it does not catch
 
 - **A visible lie that gives no order.** This is the one it missed: a page that openly announces a new bank account looks like any other page.
@@ -98,6 +105,15 @@ A program that opens hostile files, on a public page that costs money, is a targ
 - Speech that is sped up, or masked in ways we have not tried.
 
 It accepts PDFs of up to 1,000 pages, and mp3, m4a, wav, flac and ogg recordings of up to 30 minutes. Files can have up to 50 MB. Opus audio, such as WhatsApp voice notes, cannot be read and goes to quarantine.
+
+## How it protects itself
+
+A program that opens hostile files, on a public page that costs money, is a target too.
+
+- The reader cannot use the network or open files, even if a document takes control of it.
+- The page only runs its own scripts, and shows whatever comes from a document as plain text.
+- After five wrong access codes, that address waits 1 minute, then 5, 15 and 60.
+- Once $5 are spent in a day, no new paid work starts. The examples still work, because their answers are kept.
 
 ## Run your own
 
@@ -127,7 +143,8 @@ You need a Sprite with Node 24 and Rust, and four connectors that it is allowed 
 | `node demo/make-samples.ts` | Writes 19 small files to try, such as skills, MCP tools, tickets and PDFs, to `demo/files/samples` |
 | `npm run evaluate` | Builds the 20 test PDFs and measures the results; it spends about $0.14 |
 
-## Where things are
+<details>
+<summary><b>Where things are in the code</b></summary>
 
 | Folder | Contents |
 | --- | --- |
@@ -136,3 +153,9 @@ You need a Sprite with Node 24 and Rust, and four connectors that it is allowed 
 | `web/` | The page, without frameworks |
 | `evaluation/` | The 20 test PDFs and how they are measured |
 | `GLOSSARY.md` | What each term means in this project |
+
+</details>
+
+---
+
+Built for [Hackmas 2026](https://fly.io/hackmas/) on a [Fly.io Sprite](https://fly.io/sprites).
