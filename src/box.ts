@@ -1,7 +1,7 @@
 import { request, requestJson } from './gateway.ts';
 
 export const INBOX = 'FetchGuard Inbox';
-const MAX_BYTES = 50 * 1024 * 1024;
+export const MAX_FILE = 50 * 1024 * 1024; // bytes
 
 /** The sha1 is Box's fingerprint of the content: it changes with every new version. */
 export type BoxFile = { id: string; name: string; size: number; sha1: string };
@@ -26,7 +26,7 @@ export async function listInbox(): Promise<BoxFile[]> {
 }
 
 export async function download(file: BoxFile): Promise<Uint8Array> {
-  if (file.size > MAX_BYTES) throw new Error(`${file.name} is larger than 50 MiB`);
+  if (file.size > MAX_FILE) throw new Error(`${file.name} is larger than 50 MiB`);
   const bytes = await request('box', `/2.0/files/${file.id}/content`);
   if (bytes.length !== file.size) throw new Error(`${file.name} arrived incomplete or changed meanwhile`);
   return bytes;

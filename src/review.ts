@@ -37,7 +37,7 @@ export async function loadReviews(path = REVIEWS): Promise<Reviews> {
 
 async function save(path: string, reviews: Reviews) {
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(`${path}.new`, JSON.stringify(reviews, null, 2));
+  await writeFile(`${path}.new`, JSON.stringify(reviews, null, 2), { mode: 0o600 });
   await rename(`${path}.new`, path); // a crash never leaves half a file
 }
 

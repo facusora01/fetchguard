@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Finding } from '../src/detectors.ts';
 import { decide, examine } from '../src/inspect.ts';
+import { createLine } from '../src/reader.ts';
 import { CASES, fileOf } from './make-set.ts';
 
 /** Usage: node evaluation/run.ts [runs] [part of a name]. The decoy's answers vary, so each document can be tried several times. */
@@ -8,12 +9,7 @@ const runs = Number(process.argv[2] ?? 1);
 const only = process.argv[3] ?? '';
 const compact = (text: string) => text.replace(/\s/g, '');
 
-let last: Promise<unknown> = Promise.resolve();
-function inLine<T>(task: () => Promise<T>): Promise<T> {
-  const turn = last.then(task);
-  last = turn.catch(() => {});
-  return turn;
-}
+const inLine = createLine();
 
 let cost = 0;
 let [admitted, clean, caught, planted] = [0, 0, 0, 0];
