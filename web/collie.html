@@ -10,19 +10,42 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/collie.css">
 <script type="module" src="/app.js"></script>
+<script type="module" src="/gaze.js"></script>
 </head>
 <body>
 <header class="rail">
+  <div class="intro">
   <p class="mark">FetchGuard</p>
   <h1>Check a file before your AI learns from it</h1>
   <p class="lead">A file can carry text that you never see and your AI believes. One hidden line is enough to send a payment to a stranger. FetchGuard looks for it first.</p>
-  <h2>How it works</h2>
-  <ol class="steps">
-      <li><h3>Reads what you cannot see</h3><p>White text, tiny print, invisible characters and voices too quiet to hear.</p></li>
-      <li><h3>Tries it on a decoy AI</h3><p>An isolated AI answers with and without each suspicious passage. You see what each one would change.</p></li>
-      <li><h3>Lets it in, or stops it</h3><p>You get the verdict, the exact passage and where it was hidden.</p></li>
-    </ol>
-  <div class="field-of-grass"><img src="/collie.webp" width="790" height="600" alt=""></div>
+  </div>
+  <svg class="farm" viewBox="0 0 432 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="iris"><stop offset=".35" stop-color="#b8651a"/><stop offset=".7" stop-color="#f0a040"/><stop offset=".9" stop-color="#d07f28"/><stop offset="1" stop-color="#5a2c0c"/></radialGradient>
+      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#dbe6ea"/><stop offset="1" stop-color="#fbeed3"/></linearGradient>
+      <linearGradient id="grass" x2="0" y2="1"><stop stop-color="#96b377"/><stop offset="1" stop-color="#5f7f4c"/></linearGradient>
+      <g id="sheep"><path d="M-13 8V21M-7 9V22M9 9V22M14 8V21" stroke="#2c2a30" stroke-width="3.4" stroke-linecap="round"/><path d="M-20 2a8 8 0 0 1 3-12 9 9 0 0 1 13-6 9 9 0 0 1 14 1 8 8 0 0 1 10 9 8 8 0 0 1-3 13 9 9 0 0 1-12 5 9 9 0 0 1-13 0 8 8 0 0 1-12-10Z" fill="#d2cbb8"/><path d="M-20 0a8 8 0 0 1 3-10 9 9 0 0 1 13-6 9 9 0 0 1 14 1 8 8 0 0 1 10 9 7 7 0 0 1-6 9 9 9 0 0 1-12 2 9 9 0 0 1-12 1 8 8 0 0 1-10-6Z" fill="#fbf7ea"/><path d="M18-9q9-3 12 3l2 8q-1 5-6 4-7-2-9-8Z" fill="#2c2a30"/><path d="M20-8q-6-1-8 4 5 2 9-1Z" fill="#45424b"/><circle cx="26" cy="-3" r="1.3" fill="#fff"/><path d="M12-10q3-7 9-4 5 0 4 5-6 4-13-1Z" fill="#fbf7ea"/></g>
+      <filter id="soft"><feGaussianBlur stdDeviation="5"/></filter>
+      <mask id="head-only"><path d="M-40-40H232L240 70 256 112 240 168 208 222H-40Z" fill="#fff" filter="url(#soft)"/></mask>
+      <mask id="no-head"><rect x="-20" y="-20" width="830" height="640" fill="#fff"/><path d="M-60-60H228L226 74 228 112 208 160 184 200 152 210 136 218H-60Z" filter="url(#soft)"/></mask>
+      <clipPath id="eye"><path d="M101 122L112 111 120 109 130 110 135 115 134 120 126 126 117 128 110 126Z"/></clipPath>
+    </defs>
+    <rect width="432" height="420" fill="url(#sky)"/>
+    <circle cx="86" cy="72" r="24" fill="#ffd98a"/>
+    <path d="M0 132Q70 84 156 118T318 100 432 122V240H0Z" fill="#c3d3bb"/>
+    <path d="M0 158Q110 118 226 146T432 134V260H0Z" fill="#abc393"/>
+    <g><path d="M372 142V82a13 13 0 0 1 26 0V142Z" fill="#aeb9bf"/><path d="M372 82a13 13 0 0 1 26 0Z" fill="#7d8b94"/><path d="M276 146V102L290 80 320 66 350 80 364 102V146Z" fill="#a4442f"/><path d="M270 105 287 77 320 61 353 77 370 105" fill="none" stroke="#5b6670" stroke-width="7" stroke-linejoin="round"/><path d="M302 146V110H338V146M302 110 338 146M338 110 302 146" fill="#8a3524" stroke="#fbf7ea" stroke-width="3"/><rect x="312" y="82" width="16" height="15" fill="#3a2320" stroke="#fbf7ea" stroke-width="3"/></g>
+    <path d="M0 176Q120 148 250 170T432 160V420H0Z" fill="url(#grass)"/>
+    <g fill="#f4efe0"><rect x="-8" y="168" width="5" height="27"/><rect x="30" y="169" width="5" height="27"/><rect x="68" y="168" width="5" height="27"/><rect x="106" y="169" width="5" height="27"/><rect x="144" y="168" width="5" height="27"/><rect x="182" y="169" width="5" height="27"/><rect x="220" y="168" width="5" height="27"/><rect x="258" y="169" width="5" height="27"/><rect x="296" y="168" width="5" height="27"/><rect x="334" y="169" width="5" height="27"/><rect x="372" y="168" width="5" height="27"/><rect x="410" y="169" width="5" height="27"/><rect x="448" y="168" width="5" height="27"/><rect y="174" width="432" height="4"/><rect y="184" width="432" height="4"/></g>
+    <use href="#sheep" transform="translate(46 214) scale(0.95 0.95)"/><use href="#sheep" transform="translate(112 206) scale(-0.8 0.8)"/><use href="#sheep" transform="translate(170 222) scale(1 1)"/><use href="#sheep" transform="translate(232 207) scale(0.8 0.8)"/>
+    <use href="#sheep" transform="translate(404 210) scale(-0.85 0.85)"/><use href="#sheep" transform="translate(388 318) scale(-1.5 1.5)"/>
+    <g fill="none" stroke="#4d6b3c" stroke-width="2.5" stroke-linecap="round"><path d="M22 300l-3-10M26 300l1-12M30 300l4-9M352 392l-3-10M356 392l1-12M360 392l4-9M60 404l-3-9M64 404l2-11M300 262l-2-8M304 262l2-9"/></g>
+    <g class="dog" transform="translate(362 172) scale(-.4 .4)"><image href="/collie.webp" width="790" height="600" mask="url(#no-head)"/>
+      <g class="head" data-pivot="215 165"><image href="/collie.webp" width="790" height="600" mask="url(#head-only)"/>
+        <g class="eye" data-x="121" data-y="118.5" data-reach="5" clip-path="url(#eye)"><path class="socket" d="M101 122L112 111 120 109 130 110 135 115 134 120 126 126 117 128 110 126Z"/><g class="iris"><circle cx="121" cy="118.5" r="9.5" fill="url(#iris)"/><g class="pupil"><circle cx="121" cy="118.5" r="4.3"/><circle cx="117.99" cy="115.275" r="2.15" fill="#fff"/></g></g></g>
+      </g>
+    </g>
+  </svg>
 </header>
 
 <main>
@@ -100,6 +123,14 @@
     <ul id="documents" class="rows"></ul>
   </section>
   </div>
+  <section class="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it works</h2>
+    <ol class="steps">
+        <li><h3>Reads what you cannot see</h3><p>White text, tiny print, invisible characters and voices too quiet to hear.</p></li>
+        <li><h3>Tries it on a decoy AI</h3><p>An isolated AI answers with and without each suspicious passage. You see what each one would change.</p></li>
+        <li><h3>Lets it in, or stops it</h3><p>You get the verdict, the exact passage and where it was hidden.</p></li>
+      </ol>
+  </section>
 </main>
 <noscript><p class="band">This page needs JavaScript.</p></noscript>
 

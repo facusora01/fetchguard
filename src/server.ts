@@ -20,6 +20,7 @@ const PAGES: Record<string, [file: string, type: string]> = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/dropped.js': ['dropped.js', 'text/javascript; charset=utf-8'],
+  '/gaze.js': ['gaze.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/bulldog': ['bulldog.html', 'text/html; charset=utf-8'],
   '/bulldog.css': ['bulldog.css', 'text/css; charset=utf-8'],

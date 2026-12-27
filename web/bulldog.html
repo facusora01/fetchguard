@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/bulldog.css">
 <script type="module" src="/app.js"></script>
+<script type="module" src="/gaze.js"></script>
 </head>
 <body>
 <header class="door">
@@ -36,7 +37,37 @@
       <p class="hint">Your files never enter the knowledge base: they stay in memory for a while, so that you can ask about them. Their text is sent to Claude, and recordings to Deepgram, to be checked. This is not an antivirus: it looks for traps made for an AI.</p>
     </form>
   </div>
-  <div class="arch"><img src="/bulldog.webp" width="900" height="974" alt=""></div>
+  <svg class="scene" viewBox="0 -14 640 640" aria-hidden="true">
+    <defs>
+      <radialGradient id="iris"><stop offset=".35" stop-color="#b8651a"/><stop offset=".7" stop-color="#f0a040"/><stop offset=".9" stop-color="#d07f28"/><stop offset="1" stop-color="#5a2c0c"/></radialGradient>
+      <radialGradient id="glow"><stop stop-color="#ffd98a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
+      <radialGradient id="inside" cx=".5" cy="1" r="1"><stop stop-color="#fff3cf"/><stop offset="1" stop-color="#f3b04a"/></radialGradient>
+      <linearGradient id="leaf" x2="0" y2="1"><stop stop-color="#2f8a74"/><stop offset="1" stop-color="#1b5e4f"/></linearGradient>
+      <pattern id="bricks" width="64" height="44" patternUnits="userSpaceOnUse"><path d="M0 .5H64M0 22.5H64M16 0V22M48 22V44" class="mortar"/></pattern>
+      <radialGradient id="fade"><stop offset=".55" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>
+      <mask id="wall"><rect x="0" y="-14" width="640" height="620" fill="url(#fade)"/></mask>
+      <clipPath id="eye-l"><path d="M291 180L341 199 340 218 336 228 304 237 281 226 279 208Z"/></clipPath><clipPath id="eye-r"><path d="M562 194L610 180 620 197 621 215 616 228 602 236 582 232 564 222 561 208Z"/></clipPath>
+    </defs>
+    <rect x="0" y="-14" width="640" height="604" fill="url(#bricks)" mask="url(#wall)"/>
+    <g transform="translate(70 0)"><circle cy="256" r="69" fill="url(#glow)"/><path d="M0 206v14" class="line"/><path d="M-13 232 0 218 13 232Z" class="brass"/><path d="M-13 234h26l-4 50h-18z" fill="#ffe9b0"/><path d="M-13 234h26l-4 50h-18zM0 234v50" class="line thin"/><rect x="-10" y="284" width="20" height="6" class="brass"/></g><g transform="translate(570 0)"><circle cy="256" r="69" fill="url(#glow)"/><path d="M0 206v14" class="line"/><path d="M-13 232 0 218 13 232Z" class="brass"/><path d="M-13 234h26l-4 50h-18z" fill="#ffe9b0"/><path d="M-13 234h26l-4 50h-18zM0 234v50" class="line thin"/><rect x="-10" y="284" width="20" height="6" class="brass"/></g>
+    <path d="M126 592V170a194 180 0 0 1 388 0V592Z" class="stone"/>
+    <path d="M139 592V170a181 172 0 0 1 362 0V592Z" class="brass"/>
+    <path d="M151 170a169 163 0 0 1 338 0Z" fill="url(#inside)"/>
+    <path d="M275.0 144.0L178.8 88.5M294.0 125.0L238.5 28.8M320.0 118.0L320.0 7.0M346.0 125.0L401.5 28.8M365.0 144.0L461.2 88.5M268 170a52 52 0 0 1 104 0" class="bars"/>
+    <g transform="translate(151 0)"><rect y="205" width="169" height="385" fill="url(#leaf)"/><rect x="20" y="222" width="129" height="128" class="panel"/><path d="M20 350V222H149" class="dip"/><path d="M149 222V350H20" class="rise"/><rect x="20" y="366" width="129" height="100" class="panel"/><path d="M20 466V366H149" class="dip"/><path d="M149 366V466H20" class="rise"/><rect x="20" y="482" width="129" height="92" class="panel"/><path d="M20 574V482H149" class="dip"/><path d="M149 482V574H20" class="rise"/></g><g transform="translate(320 0)"><rect y="205" width="169" height="385" fill="url(#leaf)"/><rect x="20" y="222" width="129" height="128" class="panel"/><path d="M20 350V222H149" class="dip"/><path d="M149 222V350H20" class="rise"/><rect x="20" y="366" width="129" height="100" class="panel"/><path d="M20 466V366H149" class="dip"/><path d="M149 366V466H20" class="rise"/><rect x="20" y="482" width="129" height="92" class="panel"/><path d="M20 574V482H149" class="dip"/><path d="M149 482V574H20" class="rise"/></g>
+    <path d="M320 205V590" class="seam"/>
+    <g class="handles"><rect x="301" y="212" width="9" height="150" rx="4" class="brass"/><rect x="330" y="212" width="9" height="150" rx="4" class="brass"/></g>
+    <rect x="136" y="163" width="368" height="42" rx="3" class="plate"/>
+    <text x="320" y="192" class="sign">YOUR AI’S MEMORY</text>
+    <path d="M92 590H548V606H92Z" class="step"/><path d="M56 606H584V626H56Z" class="step low"/>
+    <path d="M34 500Q76 556 116 500M524 500Q564 556 606 500" class="rope"/>
+    <g transform="translate(34 0)"><ellipse cx="0" cy="606" rx="19" ry="5" class="shade"/><path d="M-15 604q0-8 15-9 15 1 15 9z" class="brass-dark"/><rect x="-4" y="488" width="8" height="110" class="brass"/><rect x="-4" y="488" width="3" height="110" class="shine"/><circle cy="482" r="9" class="brass"/><circle cx="-3" cy="479" r="3" class="shine"/></g><g transform="translate(116 0)"><ellipse cx="0" cy="606" rx="19" ry="5" class="shade"/><path d="M-15 604q0-8 15-9 15 1 15 9z" class="brass-dark"/><rect x="-4" y="488" width="8" height="110" class="brass"/><rect x="-4" y="488" width="3" height="110" class="shine"/><circle cy="482" r="9" class="brass"/><circle cx="-3" cy="479" r="3" class="shine"/></g><g transform="translate(524 0)"><ellipse cx="0" cy="606" rx="19" ry="5" class="shade"/><path d="M-15 604q0-8 15-9 15 1 15 9z" class="brass-dark"/><rect x="-4" y="488" width="8" height="110" class="brass"/><rect x="-4" y="488" width="3" height="110" class="shine"/><circle cy="482" r="9" class="brass"/><circle cx="-3" cy="479" r="3" class="shine"/></g><g transform="translate(606 0)"><ellipse cx="0" cy="606" rx="19" ry="5" class="shade"/><path d="M-15 604q0-8 15-9 15 1 15 9z" class="brass-dark"/><rect x="-4" y="488" width="8" height="110" class="brass"/><rect x="-4" y="488" width="3" height="110" class="shine"/><circle cy="482" r="9" class="brass"/><circle cx="-3" cy="479" r="3" class="shine"/></g>
+    <ellipse cx="320" cy="598" rx="172" ry="11" class="shade"/>
+    <g class="dog" transform="translate(153 246) scale(.371)"><image href="/bulldog.webp" width="900" height="974"/>
+      <g class="eye" data-x="310" data-y="212.5" data-reach="11" clip-path="url(#eye-l)"><path class="socket" d="M291 180L341 199 340 218 336 228 304 237 281 226 279 208Z"/><g class="iris"><circle cx="310" cy="212.5" r="25" fill="url(#iris)"/><g class="pupil"><circle cx="310" cy="212.5" r="11.5"/><circle cx="301.95" cy="203.875" r="5.75" fill="#fff"/></g></g></g>
+      <g class="eye" data-x="591" data-y="213" data-reach="11" clip-path="url(#eye-r)"><path class="socket" d="M562 194L610 180 620 197 621 215 616 228 602 236 582 232 564 222 561 208Z"/><g class="iris"><circle cx="591" cy="213" r="25" fill="url(#iris)"/><g class="pupil"><circle cx="591" cy="213" r="11.5"/><circle cx="582.95" cy="204.375" r="5.75" fill="#fff"/></g></g></g>
+    </g>
+  </svg>
 </header>
 
 <main>
