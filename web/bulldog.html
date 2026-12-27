@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/bulldog.css">
 <script type="module" src="/app.js"></script>
-<script type="module" src="/gaze.js"></script>
+<script type="module" src="/guard.js"></script>
 </head>
 <body>
 <header class="door">
@@ -40,14 +40,19 @@
   <svg class="scene" viewBox="16 -50 608 714" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
     <defs>
       <radialGradient id="iris"><stop offset=".35" stop-color="#b8651a"/><stop offset=".7" stop-color="#f0a040"/><stop offset=".9" stop-color="#d07f28"/><stop offset="1" stop-color="#5a2c0c"/></radialGradient>
-      <clipPath id="eye-l"><path d="M291 180L341 199 340 218 336 228 304 237 281 226 279 208Z"/></clipPath><clipPath id="eye-r"><path d="M562 194L610 180 620 197 621 215 616 228 602 236 582 232 564 222 561 208Z"/></clipPath>
     </defs>
     <image href="/bulldog-wall.webp" x="-1500" y="-330" width="2900" height="994"/>
     <image href="/bulldog-front.webp" x="0" y="-62" width="640" height="726"/>
     <text x="320" y="192" class="sign">YOUR AI’S MEMORY</text>
-    <g class="dog" transform="translate(153 246) scale(.371)"><image href="/bulldog.webp" width="900" height="974"/>
-      <g class="eye" data-x="310" data-y="212.5" data-reach="11" clip-path="url(#eye-l)"><path class="socket" d="M291 180L341 199 340 218 336 228 304 237 281 226 279 208Z"/><g class="iris"><circle cx="310" cy="212.5" r="25" fill="url(#iris)"/><g class="pupil"><circle cx="310" cy="212.5" r="11.5"/><circle cx="301.95" cy="203.875" r="5.75" fill="#fff"/></g></g></g>
-      <g class="eye" data-x="591" data-y="213" data-reach="11" clip-path="url(#eye-r)"><path class="socket" d="M562 194L610 180 620 197 621 215 616 228 602 236 582 232 564 222 561 208Z"/><g class="iris"><circle cx="591" cy="213" r="25" fill="url(#iris)"/><g class="pupil"><circle cx="591" cy="213" r="11.5"/><circle cx="582.95" cy="204.375" r="5.75" fill="#fff"/></g></g></g>
+    <g class="guard" transform="translate(153 246) scale(.371)">
+      <image href="/bulldog.webp" width="900" height="974"/>
+      <g transform="translate(114.2 -71.8) scale(.7474)"><g class="head">
+        <svg width="900" height="900" viewBox="0 0 900 900">
+          <image class="turn" href="/bulldog-head.webp" x="-1800" y="-1800" width="5400" height="4500"/>
+          <g class="eye"><clipPath id="eye-0"><path d="M242 345L236 349L228 361L224 370L222 378L221 397L225 408L226 411L231 414L236 416L249 414L278 405L289 400L293 398L299 385L302 371L301 361L291 356L268 348L253 344z"/></clipPath><g clip-path="url(#eye-0)"><g class="ball" transform="translate(262 380)"><path d="M-75-60H75V60H-75Z" fill="#1a0a04"/><g class="iris"><circle r="33" fill="url(#iris)"/><circle r="15" fill="#080302"/><ellipse cx="-10" cy="-13" rx="8" ry="6.5" fill="#fff"/><ellipse cx="13" cy="14" rx="7" ry="3" fill="#ffe0b8" opacity=".55"/></g><path d="M-75-60H75V-20Q0-36-75-20Z" opacity=".45"/><path class="lid" d="M-75-172H75V-60Q0-48-75-60Z"/></g></g></g>
+          <g class="eye"><clipPath id="eye-1"><path d="M645 345L631 348L613 354L598 361L597 363L597 371L600 385L605 397L616 403L650 414L661 416L668 414L673 410L678 397L678 379L675 370L671 361L662 348L657 345z"/></clipPath><g clip-path="url(#eye-1)"><g class="ball" transform="translate(638 380)"><path d="M-75-60H75V60H-75Z" fill="#1a0a04"/><g class="iris"><circle r="33" fill="url(#iris)"/><circle r="15" fill="#080302"/><ellipse cx="-10" cy="-13" rx="8" ry="6.5" fill="#fff"/><ellipse cx="13" cy="14" rx="7" ry="3" fill="#ffe0b8" opacity=".55"/></g><path d="M-75-60H75V-20Q0-36-75-20Z" opacity=".45"/><path class="lid" d="M-75-172H75V-60Q0-48-75-60Z"/></g></g></g>
+        </svg>
+      </g></g>
     </g>
   </svg>
 </header>
