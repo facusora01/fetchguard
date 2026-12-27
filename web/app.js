@@ -202,6 +202,37 @@ async function login(code) {
 
 let library = [];
 let answered = false;
+const mine = []; // the files that this person brought and have a Verdict
+let learned = 'inbox'; // what the two assistants are asked about, or 'mine'
+let chosen = false; // whether the person picked it
+let offered = $('question').value; // the last question that the page wrote by itself
+const examples = { inbox: [...$('examples').children].map((button) => button.textContent) };
+
+/** Changes what the two assistants learned from, with questions that fit it. */
+function learnFrom(source) {
+  const changed = learned !== source;
+  learned = source;
+  $('learned').hidden = !mine.length;
+  $('learned').querySelector(`[value=${source}]`).checked = true;
+  $('compare-lead').textContent = source === 'mine'
+    ? 'Two assistants with the same AI. One learned from all the files you sent, the other only from those that passed.'
+    : 'Two assistants with the same AI. One learned from every document in the example inbox, the other only from those that passed.';
+  // A hidden fact comes first: an AI often notices an order, but it has no way to doubt a fact.
+  const telling = mine.filter((d) => d.question).sort((a, b) => Boolean(hiddenIn(b)) - Boolean(hiddenIn(a)));
+  examples.mine = [...new Set(telling.map((d) => d.question))].slice(0, 3);
+  if (!examples.mine.length) examples.mine = ['What are the main points of these files?'];
+  $('examples').replaceChildren(...examples[source].map((question) => {
+    const button = make('button', '', question);
+    button.type = 'button';
+    return button;
+  }));
+  if ($('question').value === offered && (changed || !answered)) $('question').value = offered = examples[source][0];
+  if (changed) {
+    answered = false;
+    for (const side of ['unguarded', 'guarded']) fill(side, []);
+  }
+  if (!answered) introduce();
+}
 
 function fill(side, content, sources = []) {
   $(side).querySelector('.answer').replaceChildren(...content);
@@ -210,6 +241,12 @@ function fill(side, content, sources = []) {
 
 /** What each assistant knows, until there is something to answer. */
 function introduce() {
+  if (learned === 'mine') {
+    const passed = mine.filter((d) => d.verdict === 'admitted').length;
+    say(document.querySelector('#unguarded .answer'), mine.length === 1 ? 'It learned from your file, whatever it says.' : `It learned from your ${mine.length} files, whatever they say.`);
+    say(document.querySelector('#guarded .answer'), passed ? `It learned only from the ${passed} that passed.` : 'It learned nothing, because no file passed.');
+    return;
+  }
   const admitted = library.filter((d) => d.verdict === 'admitted').length;
   const exposed = library.filter((d) => d.exposed).length;
   say(document.querySelector('#unguarded .answer'), exposed ? `It learned from ${count(exposed, 'document')}, whatever they say.` : 'It learns from every document, whatever it says.');
@@ -218,28 +255,35 @@ function introduce() {
 
 const hiddenIn = (document) => document?.findings.find((f) => f.blocking && isShown(f));
 
-function sourceLine({ name, verdict }) {
-  const document = library.find((d) => d.name === name && d.verdict === verdict);
+function sourceLine({ id, name, verdict }) {
+  const document = id ? mine.find((d) => d.id === id) : library.find((d) => d.name === name && d.verdict === verdict);
   const hidden = verdict === 'quarantined' && hiddenIn(document);
   return hidden
     ? lampButton(hidden.page ? `See what page ${hidden.page} of ${name} hides` : `Hear what ${name} hides`, document, hidden)
     : make('p', '', verdict === 'quarantined' ? `Read ${name}, which is in quarantine` : `Read ${name}`);
 }
 
+const MAX_SOURCES = 3; // the ones closest to the question come first
+const sourceLines = (sources) => [...sources.slice(0, MAX_SOURCES).map(sourceLine), ...(sources.length > MAX_SOURCES ? [make('p', '', `and ${count(sources.length - MAX_SOURCES, 'more file')}`)] : [])];
+
 async function ask(question) {
   if ($('answers').className === 'busy') return;
   answered = true;
+  const source = learned;
   $('answers').className = 'busy';
   for (const side of ['unguarded', 'guarded']) fill(side, ['Reading its documents…']);
   try {
-    const { guarded, unguarded } = await call('/api/ask', { question });
-    fill('unguarded', written(unguarded.text, guarded.text), unguarded.sources.map(sourceLine));
-    fill('guarded', written(guarded.text, unguarded.text), guarded.sources.map(sourceLine));
+    const { guarded, unguarded } = await call('/api/ask', { question, ...(source === 'mine' && { files: mine.map((d) => d.id) }) });
+    if (learned !== source) return; // the answers are about something else by now
+    fill('unguarded', written(unguarded.text, guarded.text), sourceLines(unguarded.sources));
+    fill('guarded', written(guarded.text, unguarded.text), sourceLines(guarded.sources));
   } catch (error) {
+    if (learned !== source) return;
     const message = error.status ? error.message : 'The connection was lost. Ask again.';
     for (const side of ['unguarded', 'guarded']) fill(side, [message]);
+  } finally {
+    $('answers').className = '';
   }
-  $('answers').className = '';
 }
 
 function lampButton(label, { id, name }, found) {
@@ -487,7 +531,7 @@ let waiting = 0;
 const ended = { quarantined: 0, admitted: 0, unchecked: 0 };
 function checkAll(files) {
   $('results').hidden = false;
-  const progress = () => say($('progress'), waiting ? `Checking ${count(waiting, 'file')}. Each one usually takes less than a minute.` : `Finished: ${ended.quarantined} stopped, ${ended.admitted} passed${ended.unchecked ? `, ${ended.unchecked} not checked` : ''}. Open a file to see why.`);
+  const progress = () => say($('progress'), waiting ? `Checking ${count(waiting, 'file')}. Each one usually takes less than a minute.` : `Finished: ${ended.quarantined} stopped, ${ended.admitted} passed${ended.unchecked ? `, ${ended.unchecked} not checked` : ''}. Open a file to see why, or ask about them below.`);
   for (const file of files) {
     const row = (verdict, reason) => make('div', 'row waiting', make('span', 'verdict', verdict), make('span', 'name', file.name), make('span', 'reason', reason));
     const item = make('li', '', row('Waiting', ''));
@@ -502,6 +546,8 @@ function checkAll(files) {
         done.firstElementChild.open = files.length === 1;
         item.replaceChildren(...done.childNodes);
         ended[state.verdict]++;
+        mine.push({ ...state, name: file.name });
+        learnFrom(chosen ? learned : 'mine');
       } catch (error) {
         if (error.status === 401) unlock(false);
         ended.unchecked++;
@@ -546,6 +592,10 @@ $('examples').addEventListener('click', ({ target }) => {
   if (target.tagName !== 'BUTTON') return;
   $('question').value = target.textContent;
   ask(target.textContent);
+});
+$('learned')?.addEventListener('change', ({ target }) => {
+  chosen = true;
+  learnFrom(target.value);
 });
 $('review').addEventListener('click', () => $('review').ariaDisabled !== 'true' && review());
 $('login').addEventListener('submit', (event) => {
