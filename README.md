@@ -96,6 +96,7 @@ You need a Sprite with Node 24 and Rust, and four connectors that it is allowed 
 | `npm run review` | Reviews the inbox without the page |
 | `node demo/make-demo.ts` | Writes the demo PDFs to `demo/files` |
 | `node demo/make-recording.ts` | Writes the demo recording to `demo/files` |
+| `node demo/make-samples.ts` | Writes 19 small files to try, such as skills, MCP tools, tickets and PDFs, to `demo/files/samples` |
 | `npm run evaluate` | Builds the 20 test PDFs and measures the results; it spends about $0.14 |
 
 ## Where things are
