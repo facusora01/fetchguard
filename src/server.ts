@@ -31,6 +31,7 @@ const PAGES: Record<string, [file: string, type: string]> = {
   '/collie-land.webp': ['collie-land.webp', 'image/webp'],
   '/collie-body.webp': ['collie-body.webp', 'image/webp'],
   '/collie-head.webp': ['collie-head.webp', 'image/webp'],
+  '/link.jpg': ['link.jpg', 'image/jpeg'], // what messengers show next to a link
   '/schibsted-grotesk.woff2': ['schibsted-grotesk.woff2', 'font/woff2'],
 };
 /** The files of the page, read and compressed once. Pictures and fonts are already compressed, and rarely change. */
@@ -104,7 +105,7 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
     const [path, search] = request.url!.split('?');
     const query = new URLSearchParams(search);
     const route = `${request.method} ${path}`;
-    const file = request.method === 'GET' && files.get(path);
+    const file = ['GET', 'HEAD'].includes(request.method!) && files.get(path);
     if (file) {
       if (request.headers['if-none-match'] === file.headers.etag) return response.writeHead(304, file.headers).end();
       if (file.small && /\bbr\b/.test(String(request.headers['accept-encoding']))) return response.writeHead(200, { ...file.headers, 'content-encoding': 'br' }).end(file.small);

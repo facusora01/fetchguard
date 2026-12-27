@@ -94,6 +94,15 @@ test('the page is sent compressed, and only once', async () => {
   assert.equal((await fetch(`${base}/api/state`)).headers.get('cache-control'), 'no-store');
 });
 
+test('a link to the page can show its picture', async () => {
+  const picture = new URL(/property="og:image" content="([^"]+)"/.exec(await (await fetch(base)).text())![1]).pathname;
+  for (const method of ['GET', 'HEAD']) {
+    const response = await fetch(base + picture, { method });
+    assert.deepEqual([response.status, response.headers.get('content-type')], [200, 'image/jpeg']);
+  }
+  assert.equal((await fetch(`${base}/api/state`, { method: 'HEAD' })).status, 401);
+});
+
 test('only its own files may run on the page', async () => {
   const policy = (await fetch(base)).headers.get('content-security-policy')!;
   assert.match(policy, /default-src 'none'; script-src 'self';/);
