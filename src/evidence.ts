@@ -2,18 +2,19 @@ import { createHash } from 'node:crypto';
 import { cutClip, type Clip } from './audio.ts';
 import { download, listInbox } from './box.ts';
 import type { Finding } from './detectors.ts';
-import { drawPage, type Mark } from './pdf.ts';
+import { drawPage, type PagePicture } from './pdf.ts';
+import { createLine } from './reader.ts';
 import { loadReviews } from './review.ts';
 
 const services = { load: loadReviews, listInbox, download, drawPage, cutClip };
-export type Picture = { width: number; height: number; words: Mark[]; image: string };
+export type Picture = Omit<PagePicture, 'png'> & { image: string };
 export type Evidence = Picture | Clip;
 /** Where hidden text was found: a page, or a second of a recording. */
 export type Place = { page: number } | { second: number };
 
 const drawn = new Map<string, Promise<Evidence | undefined>>();
 const KEPT = 5; // a page full of noise takes 16 MB
-let last: Promise<unknown> = Promise.resolve();
+const inLine = createLine();
 
 /** The picture of a page where hidden text was found, or the sound of a hidden voice. Undefined when the Document is gone or has changed since its Inspection. */
 export async function showEvidence(id: string, place: Place, given: Partial<typeof services> = {}): Promise<Evidence | undefined> {
@@ -27,8 +28,7 @@ export async function showEvidence(id: string, place: Place, given: Partial<type
   if (known) return known;
 
   // One at a time, and the same page only once: each takes as much memory as an Inspection.
-  const evidence = last.then(() => show(id, finding, review.sha1, use));
-  last = evidence.catch(() => {});
+  const evidence = inLine(() => show(id, finding, review.sha1, use));
   if (drawn.size >= KEPT) drawn.delete(drawn.keys().next().value!);
   drawn.set(key, evidence);
   const discard = () => { if (drawn.get(key) === evidence) drawn.delete(key); };

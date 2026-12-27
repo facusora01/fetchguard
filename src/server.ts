@@ -1,9 +1,12 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brotliCompressSync } from 'node:zlib';
 import { compare, questionFor, type Comparison } from './assistant.ts';
-import { canCheck, createChecks, MAX_FILE } from './check.ts';
+import { MAX_FILE } from './box.ts';
+import { canCheck, createChecks } from './check.ts';
 import { isText, MAX_TEXT } from './text.ts';
 import { showEvidence, type Evidence, type Place } from './evidence.ts';
 import { loadReviews, reviewInbox, type Progress, type Reviews } from './review.ts';
@@ -14,25 +17,42 @@ const MAX_ASK = 64 * 1024; // bytes; a question about a folder names each of its
 const IDLE = 15_000; // ms without receiving anything of a file
 const MAX_QUESTION = 300; // characters
 const MAX_ASKING = 2; // more would take the AI away from the reviews
+const SESSION = 30 * 24 * 60 * 60; // seconds
 const CODE = fileURLToPath(new URL('../data/access-code', import.meta.url));
 
 const PAGES: Record<string, [file: string, type: string]> = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/lamp.js': ['lamp.js', 'text/javascript; charset=utf-8'],
   '/dropped.js': ['dropped.js', 'text/javascript; charset=utf-8'],
   '/gaze.js': ['gaze.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
-  '/collie.css': ['collie.css', 'text/css; charset=utf-8'],
   '/collie-land.webp': ['collie-land.webp', 'image/webp'],
   '/collie-body.webp': ['collie-body.webp', 'image/webp'],
   '/collie-head.webp': ['collie-head.webp', 'image/webp'],
   '/schibsted-grotesk.woff2': ['schibsted-grotesk.woff2', 'font/woff2'],
 };
+/** The files of the page, read and compressed once. Pictures and fonts are already compressed, and rarely change. */
+const files = new Map(await Promise.all(Object.entries(PAGES).map(async ([path, [name, type]]) => {
+  const content = await readFile(new URL(`../web/${name}`, import.meta.url));
+  const written = type.startsWith('text/');
+  const headers = {
+    'content-type': type,
+    'cache-control': written ? 'no-cache' : 'max-age=86400',
+    etag: `W/"${createHash('sha256').update(content).digest('base64url')}"`,
+    vary: 'accept-encoding',
+  };
+  return [path, { content, headers, small: written ? brotliCompressSync(content) : undefined }] as const;
+})));
 // The page shows text taken from hostile Documents, so nothing but its own files may run or load.
 const HEADERS = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
+  'strict-transport-security': 'max-age=31536000',
+  'cross-origin-opener-policy': 'same-origin',
+  'cross-origin-resource-policy': 'same-origin',
+  'permissions-policy': 'camera=(), geolocation=(), microphone=(), payment=()',
   'cache-control': 'no-store',
 };
 
@@ -53,7 +73,8 @@ type Services = { code: string; load?: () => Promise<Reviews>; review?: (progres
 
 /** The web page and what it needs. Everything but the page itself asks for the access code. */
 export function createApp({ code, load = loadReviews, review = reviewInbox, ask = compare, evidence = showEvidence, checks = createChecks(undefined, undefined, undefined, questionFor) }: Services) {
-  const session = createHmac('sha256', code).update('session').digest('hex'); // still valid after a restart
+  /** A session says when it ends, and is still valid after a restart. A new access code ends them all. */
+  const session = (ends: string) => `${ends}.${createHmac('sha256', code).update(`session ${ends}`).digest('hex')}`;
   const status = { reviewed: false, running: false, inspecting: undefined as string | undefined, problems: [] as { name?: string; message: string }[] };
 
   let asking = 0;
@@ -79,33 +100,39 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
   });
 
   const answer = async (request: IncomingMessage, response: ServerResponse) => {
-    const route = `${request.method} ${request.url?.split('?')[0]}`;
-    const page = request.method === 'GET' && PAGES[route.slice(4)];
-    if (page) {
-      const content = await readFile(new URL(`../web/${page[0]}`, import.meta.url));
-      return response.writeHead(200, { 'content-type': page[1] }).end(content);
+    const [path, search] = request.url!.split('?');
+    const query = new URLSearchParams(search);
+    const route = `${request.method} ${path}`;
+    const file = request.method === 'GET' && files.get(path);
+    if (file) {
+      if (request.headers['if-none-match'] === file.headers.etag) return response.writeHead(304, file.headers).end();
+      if (file.small && /\bbr\b/.test(String(request.headers['accept-encoding']))) return response.writeHead(200, { ...file.headers, 'content-encoding': 'br' }).end(file.small);
+      return response.writeHead(200, file.headers).end(file.content);
     }
     // Another site must not be able to start anything in the name of a person who has the page open.
     if (request.method === 'POST' && (request.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin') throw new Refused(403, 'That came from another site.');
     if (route === 'POST /api/login') {
       const { code: given } = await readBody(request);
-      if (typeof given !== 'string' || !same(given.trim(), code)) throw new Refused(401, 'That code is not right.');
-      response.setHeader('set-cookie', `__Host-session=${session}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000`);
+      if (typeof given !== 'string' || !same(given.trim(), code)) {
+        console.warn(`${new Date().toISOString()} refused a wrong access code`);
+        throw new Refused(401, 'That code is not right.');
+      }
+      response.setHeader('set-cookie', `__Host-session=${session(String(Date.now() + SESSION * 1000))}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${SESSION}`);
       return send(response, 200, {});
     }
     const cookie = /(?:^|;\s*)__Host-session=([^;]*)/.exec(request.headers.cookie ?? '')?.[1] ?? '';
-    if (!same(cookie, session)) throw new Refused(401, 'Enter the access code first.');
+    const [ends] = cookie.split('.');
+    if (!same(cookie, session(ends)) || !(Number(ends) > Date.now())) throw new Refused(401, 'Enter the access code first.');
     if (route === 'GET /api/state') return send(response, 200, await state());
     if (route === 'GET /api/evidence') {
-      const wanted = new URL(request.url!, 'http://localhost').searchParams;
-      const id = wanted.get('id') ?? '';
-      const place = wanted.has('second') ? { second: Number(wanted.get('second')) } : { page: Number(wanted.get('page')) };
+      const id = query.get('id') ?? '';
+      const place = query.has('second') ? { second: Number(query.get('second')) } : { page: Number(query.get('page')) };
       const found = await (checks.state(id) ? checks.evidence(id, place) : evidence(id, place));
       if (!found) throw new Refused(404, 'That document is no longer here as it was inspected.');
       return send(response, 200, found);
     }
     if (route === 'POST /api/check') {
-      const name = (new URL(request.url!, 'http://localhost').searchParams.get('name') ?? '').slice(-200);
+      const name = (query.get('name') ?? '').slice(-200);
       if (!canCheck(name)) throw new Refused(415, 'FetchGuard reads PDFs, recordings (mp3, m4a, wav, flac, ogg) and text files, code included. This one is of another kind.');
       if (checks.busy() || receiving) throw new Refused(429, 'Another file is being checked. Try again in a moment.');
       receiving = true;
@@ -119,7 +146,7 @@ export function createApp({ code, load = loadReviews, review = reviewInbox, ask 
       }
     }
     if (route === 'GET /api/check') {
-      const id = new URL(request.url!, 'http://localhost').searchParams.get('id');
+      const id = query.get('id');
       if (id === null) return send(response, 200, { busy: checks.busy() || receiving }); // to not send a file in vain
       const check = checks.state(id);
       if (!check) throw new Refused(404, 'That check was lost. Send the file again.');
@@ -192,12 +219,12 @@ async function readFileBody(request: IncomingMessage): Promise<Buffer> {
 
 /** Made up the first time the page is served, and kept only on this machine. */
 async function accessCode(): Promise<string> {
-  await mkdir(new URL('.', new URL('../data/access-code', import.meta.url)), { recursive: true });
+  await mkdir(dirname(CODE), { recursive: true });
   await writeFile(CODE, randomBytes(9).toString('base64url'), { flag: 'wx', mode: 0o600 }).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'EEXIST') throw error;
   });
   const code = (await readFile(CODE, 'utf8')).trim();
-  if (code.length < 8) throw new Error('data/access-code is too short to protect anything');
+  if (code.length < 12) throw new Error('data/access-code is too short to protect anything');
   return code;
 }
 

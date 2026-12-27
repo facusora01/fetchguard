@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
+import { get } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { afterEach, beforeEach, test } from 'node:test';
+import { brotliDecompressSync } from 'node:zlib';
 import { createChecks } from '../src/check.ts';
 import type { Progress, Reviews } from '../src/review.ts';
 import { createApp } from '../src/server.ts';
@@ -63,6 +66,30 @@ test('the cookie cannot be read by scripts or sent from other sites', async () =
   const cookie = (await post('/api/login', JSON.stringify({ code: ` ${CODE} ` }))).headers.get('set-cookie')!;
   for (const flag of ['Secure', 'HttpOnly', 'SameSite=Strict']) assert.ok(cookie.includes(flag));
   assert.ok(!cookie.includes(CODE));
+});
+
+test('a session ends on the server too, and its end cannot be changed', async () => {
+  const signed = (ends: string) => `__Host-session=${ends}.${createHmac('sha256', CODE).update(`session ${ends}`).digest('hex')}`;
+  const status = async (cookie: string) => (await fetch(`${base}/api/state`, { headers: { cookie } })).status;
+  const cookie = await login();
+  assert.equal(await status(cookie), 200);
+  assert.equal(await status(signed(String(Date.now() + 1000))), 200); // so the next ones fail for their date alone
+  for (const ends of [String(Date.now() - 1), '', 'never']) assert.equal(await status(signed(ends)), 401, ends);
+  assert.equal(await status(cookie.replace(/=\d+/, `=${Date.now() + 9e12}`)), 401);
+});
+
+test('the page is sent compressed, and only once', async () => {
+  const ask = (headers: Record<string, string>) => new Promise<{ status?: number; headers: Record<string, unknown>; body: Buffer }>((done, fail) => {
+    get(`${base}/app.js`, { headers }, async (response) => done({ status: response.statusCode, headers: response.headers, body: Buffer.concat(await response.toArray()) })).on('error', fail);
+  });
+  const plain = await ask({});
+  const small = await ask({ 'accept-encoding': 'gzip, br' });
+  assert.deepEqual([plain.headers['content-encoding'], small.headers['content-encoding']], [undefined, 'br']);
+  assert.deepEqual(brotliDecompressSync(small.body), plain.body);
+  const again = await ask({ 'if-none-match': String(plain.headers.etag) });
+  assert.deepEqual([again.status, again.body.length], [304, 0]);
+  assert.ok(again.headers['content-security-policy']);
+  assert.equal((await fetch(`${base}/api/state`)).headers.get('cache-control'), 'no-store');
 });
 
 test('only its own files may run on the page', async () => {
