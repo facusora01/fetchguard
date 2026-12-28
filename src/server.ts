@@ -33,6 +33,7 @@ const PAGES: Record<string, [file: string, type: string]> = {
   '/collie-land.webp': ['collie-land.webp', 'image/webp'],
   '/collie-body.webp': ['collie-body.webp', 'image/webp'],
   '/collie-head.webp': ['collie-head.webp', 'image/webp'],
+  '/icon.png': ['icon.png', 'image/png'],
   '/link.jpg': ['link.jpg', 'image/jpeg'], // what messengers show next to a link
   '/schibsted-grotesk.woff2': ['schibsted-grotesk.woff2', 'font/woff2'],
 };

@@ -139,6 +139,12 @@ test('a link to the page can show its picture', async () => {
   assert.equal((await fetch(`${base}/api/state`, { method: 'HEAD' })).status, 401);
 });
 
+test('the tab of the page has its icon', async () => {
+  const icon = (await (await fetch(base)).text()).match(/<link rel="icon" href="([^"]+)"/)![1];
+  const response = await fetch(base + icon);
+  assert.deepEqual([response.status, response.headers.get('content-type')], [200, 'image/png']);
+});
+
 test('only its own files may run on the page', async () => {
   const policy = (await fetch(base)).headers.get('content-security-policy')!;
   assert.match(policy, /default-src 'none'; script-src 'self';/);
